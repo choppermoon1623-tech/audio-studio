@@ -131,19 +131,22 @@ header .spacer{flex:1;}
   background:#223052; border:1px solid var(--accent); border-radius:10px;
   padding:10px 22px; z-index:60; display:none; max-width:90vw; box-shadow:0 6px 24px rgba(0,0,0,.5);
 }
-/* ── footer / クレジット ── */
+/* ── footer / クレジット(コンパクトな帯) ── */
 footer{
   /* ロゴPNGは背景(#052532)が焼き込まれた不透明画像。地色をその色ぴったりに
      合わせ、楕円マスクで縁をぼかして溶け込ませている(地色を変えると四角い板に見える)。 */
-  background:#052532; text-align:center; padding:18px 14px 22px; border-top:1px solid var(--line);
+  background:#052532; border-top:1px solid var(--line);
+  display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;
+  padding:9px 16px;
 }
 footer .hmLogo{
-  width:190px; max-width:62vw; height:auto; display:block; margin:0 auto 4px;
-  -webkit-mask-image:radial-gradient(ellipse 70% 64% at 50% 50%, #000 58%, transparent 97%);
-  mask-image:radial-gradient(ellipse 70% 64% at 50% 50%, #000 58%, transparent 97%);
+  width:104px; height:auto; flex:none;
+  -webkit-mask-image:radial-gradient(ellipse 74% 58% at 50% 50%, #000 56%, transparent 97%);
+  mask-image:radial-gradient(ellipse 74% 58% at 50% 50%, #000 56%, transparent 97%);
 }
-footer .credit{font-size:12.5px; color:#cfe0e6; margin-bottom:6px;}
-footer .ftNote{font-size:11.5px; color:#7f96a0; line-height:1.5;}
+footer .ftText{text-align:left; min-width:0;}
+footer .credit{font-size:12px; color:#cfe0e6;}
+footer .ftNote{font-size:11px; color:#7f96a0; line-height:1.45;}
 @media (max-width:700px){ #wave{height:130px;} .stem .nm{min-width:auto;} }
 </style>
 </head>
@@ -363,8 +366,10 @@ footer .ftNote{font-size:11.5px; color:#7f96a0; line-height:1.5;}
 
 <footer>
   <img class="hmLogo" src="assets/hm-works-logo.png" alt="H.M Works" onerror="this.style.display='none'">
-  <div class="credit">作成: H.M(中学校 技術科教員)</div>
-  <div class="ftNote">🎙️ オーディオスタジオ — ブラウザだけで動く音声編集ツール<br>ファイルはPCの外に送信されません(AI分離のモデル取得時のみ通信)</div>
+  <div class="ftText">
+    <div class="credit">作成: H.M(中学校 技術科教員)</div>
+    <div class="ftNote">🎙️ オーディオスタジオ — ブラウザだけで動く音声編集ツール／ファイルはPCの外に送信されません(AI分離のモデル取得時のみ通信)</div>
+  </div>
 </footer>
 <script>
 /*===DSP-BEGIN===*/
