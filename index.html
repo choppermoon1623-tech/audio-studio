@@ -3,372 +3,467 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎙️ オーディオスタジオ — 音声編集ツール</title>
+<title>オーディオスタジオ — 音声編集ツール</title>
 <style>
+/* ===== hm-app-ui トークン（舞台テーマ・アクセントは波形の青） ===== */
 :root{
-  --bg:#0f1420; --bg2:#171e2e; --panel:#1c2438; --panel2:#232d46;
-  --line:#2e3a58; --text:#e8ecf5; --sub:#93a0bd; --accent:#4da3ff;
-  --accent2:#7ee0a3; --warn:#ffb347; --danger:#ff6b7a; --sel:rgba(77,163,255,.22);
+  --bg:#14161c; --soft:#1a1d24; --card:#1f232c;
+  --line:#2f3440; --line2:#424a5a;
+  --ink:#eceff4; --sub:#a3aab8; --dim:#6b7383;
+  --accent:#4da3ff; --accent-ink:#0b1626; --accent-bg:#16304f; --accent-dk:#7dbcff; --accent-text:#6fb4ff;
+  --ok:#3fb950;  --ok-bg:#12301b;
+  --warn:#ffc53d;--warn-bg:#3a2e0c;
+  --ng:#ff5a5a;  --ng-bg:#3a1414;
+  --r:14px; --r-sm:9px; --r-pill:999px; --r-check:4px;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+  --shadow-up:0 2px 4px rgba(0,0,0,.35),0 12px 32px rgba(0,0,0,.35);
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:40px;
+  --fs-xs:14px; --fs-sm:15px; --fs:16px; --fs-lg:18px; --fs-h2:22px; --fs-h1:30px; --fs-display:44px;
+  --lh:1.75; --lh-head:1.4; --lh-tight:1.2; --ls:.02em;
+  --tap:44px;
+  --f-body:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --f-head:"Zen Kaku Gothic New","BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif;
+  --f-mono:ui-monospace,"BIZ UDGothic",Consolas,monospace;
+  --maxw:1240px;
+  --ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box; margin:0; padding:0;}
-html,body{height:100%;}
 body{
-  font-family:"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;
-  background:var(--bg); color:var(--text); font-size:14px; line-height:1.6;
+  font-family:var(--f-body); background:var(--bg); color:var(--ink);
+  font-size:var(--fs); line-height:var(--lh); letter-spacing:var(--ls);
   display:flex; flex-direction:column; min-height:100vh;
 }
-button{font-family:inherit; cursor:pointer; border:none; border-radius:8px;
-  background:var(--panel2); color:var(--text); padding:7px 14px; font-size:13px;
-  transition:filter .12s, transform .05s;}
-button:hover{filter:brightness(1.2);}
-button:active{transform:translateY(1px);}
-button:disabled{opacity:.4; cursor:not-allowed; filter:none;}
-button.primary{background:linear-gradient(135deg,#3d8ef0,#2f6fd8); font-weight:bold;}
-button.good{background:linear-gradient(135deg,#2fae6d,#1f8f56); font-weight:bold;}
-button.warn{background:linear-gradient(135deg,#e08c2f,#c9741f);}
-button.danger{background:#5a2733; color:#ffb3bd;}
-button.ghost{background:transparent; border:1px solid var(--line);}
-input[type=range]{accent-color:var(--accent); vertical-align:middle;}
-input[type=number],select{background:var(--bg2); color:var(--text); border:1px solid var(--line);
-  border-radius:6px; padding:4px 8px; font-size:13px;}
-label{color:var(--sub);}
-h1{font-size:17px; letter-spacing:.02em;}
-small{color:var(--sub);}
+h1,h2,h3{font-family:var(--f-head); line-height:var(--lh-head);}
+:focus-visible{outline:3px solid var(--accent-dk); outline-offset:2px;}
+.ico{width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+.num{font-family:var(--f-mono); font-variant-numeric:tabular-nums;}
 
-/* ── header ── */
+/* ── ボタン ── */
+button{
+  font:inherit; font-size:var(--fs); line-height:var(--lh-tight); cursor:pointer;
+  min-height:var(--tap); padding:0 var(--s4); border-radius:var(--r-sm);
+  background:var(--card); color:var(--ink); border:1px solid var(--line2);
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--s2);
+  transition:background .1s, border-color .1s, transform .05s;
+}
+button:hover{background:var(--line);}
+button:active{transform:translateY(1px);}
+button:disabled{opacity:.45; cursor:not-allowed; background:var(--card);}
+button.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:700;}
+button.primary:hover{background:var(--accent-dk); border-color:var(--accent-dk);}
+button.act{background:var(--accent-bg); border-color:var(--accent-text); font-weight:700;}
+button.act:hover{background:#1d3d63;}
+button.warn{color:var(--warn); border-color:var(--warn); background:transparent;}
+button.warn:hover{background:var(--warn-bg);}
+button.danger{background:var(--ng-bg); color:var(--ng); border-color:var(--ng);}
+button.ghost{background:transparent;}
+button.ghost:hover{background:var(--card);}
+button.tglOn{background:var(--accent-bg); border-color:var(--accent-text); color:var(--ink); font-weight:700;}
+button.recOn{background:var(--ng-bg); border-color:var(--ng); color:var(--ng); font-weight:700;}
+
+/* ── 入力欄 ── */
+input[type=range]{accent-color:var(--accent); vertical-align:middle; height:var(--tap); width:180px; cursor:pointer;}
+input[type=checkbox]{accent-color:var(--accent); width:22px; height:22px; vertical-align:middle;}
+input[type=number],select{
+  background:var(--soft); color:var(--ink); border:1px solid var(--line2); border-radius:var(--r-sm);
+  min-height:var(--tap); padding:0 var(--s3); font:inherit; font-size:var(--fs);
+}
+input[type=number]{width:5.5em;}
+label{color:var(--sub); display:inline-flex; align-items:center; gap:var(--s2); flex-wrap:wrap; min-height:var(--tap);}
+.unit{color:var(--sub);}
+
+/* ── ヘッダー ── */
 header{
-  display:flex; align-items:center; gap:10px; padding:8px 14px;
-  background:linear-gradient(180deg,#141b2c,#101625); border-bottom:1px solid var(--line);
+  display:flex; align-items:center; gap:var(--s2); padding:var(--s2) var(--s4);
+  background:var(--soft); border-bottom:1px solid var(--line);
   flex-wrap:wrap; position:sticky; top:0; z-index:20;
 }
-header .logo{font-size:20px;}
+header .brand{display:flex; align-items:center; gap:var(--s2); color:var(--accent-text);}
+header .brand .ico{width:26px; height:26px;}
+header h1{font-size:var(--fs-lg); color:var(--ink);}
 header .spacer{flex:1;}
-#fileName{color:var(--sub); font-size:12px; max-width:26ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+header .grp{display:flex; gap:var(--s2); flex-wrap:wrap; align-items:center;}
+header .grpLabel{color:var(--sub); font-size:var(--fs-xs); margin-left:var(--s2);}
+#fileName{color:var(--sub); font-size:var(--fs-xs); max-width:30ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 
-/* ── drop zone ── */
+/* ── 最初の画面 ── */
 #dropzone{
   flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:18px; padding:40px 20px; text-align:center;
+  gap:var(--s5); padding:var(--s6) var(--s4); text-align:center;
 }
+#dropzone .lead{font-size:var(--fs-h1); font-weight:700; font-family:var(--f-head); line-height:var(--lh-head);}
+#dropzone .lead small{display:block; font-size:var(--fs); font-weight:400; color:var(--sub); margin-top:var(--s2);}
 #dropzone .big{
-  border:2px dashed var(--line); border-radius:20px; padding:48px 60px;
-  background:var(--bg2); transition:border-color .15s, background .15s; cursor:pointer;
+  border:2px dashed var(--line2); border-radius:var(--r); padding:var(--s6) var(--s5);
+  background:var(--soft); transition:border-color .15s, background .15s; cursor:pointer;
+  width:min(560px,100%); display:flex; flex-direction:column; align-items:center; gap:var(--s3);
 }
-#dropzone .big.drag{border-color:var(--accent); background:#1a2440;}
-#dropzone .big .icon{font-size:52px;}
-#dropzone .big p{margin-top:10px; color:var(--sub);}
-#featureCards{display:flex; flex-wrap:wrap; gap:10px; justify-content:center; max-width:900px;}
+#dropzone .big.drag{border-color:var(--accent); background:var(--accent-bg);}
+#dropzone .big > .ico{width:48px; height:48px; color:var(--accent-text); stroke-width:1.6;}
+#dropzone .big p{color:var(--sub); font-size:var(--fs-xs);}
+#dropzone .startBtns{display:flex; gap:var(--s2); flex-wrap:wrap; justify-content:center;}
+#featureCards{display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:var(--s3); width:min(860px,100%); text-align:left;}
 #featureCards .fc{
-  background:var(--panel); border:1px solid var(--line); border-radius:12px;
-  padding:10px 14px; font-size:12.5px; color:var(--sub);
+  background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+  padding:var(--s3) var(--s4); font-size:var(--fs-xs); color:var(--sub); line-height:1.6;
 }
-#featureCards .fc b{color:var(--text); display:block; font-size:13px;}
+#featureCards .fc b{color:var(--ink); display:block; font-size:var(--fs);}
 
-/* ── editor ── */
-#editor{display:none; flex-direction:column; flex:1; min-height:0; overflow-y:auto;}
-#waveWrap{position:relative; background:var(--bg2); border-bottom:1px solid var(--line); user-select:none;}
-#ruler{display:block; width:100%; height:22px;}
-#wave{display:block; width:100%; height:180px; cursor:text; touch-action:none;}
+/* ── 編集画面（ページ全体でスクロールする） ── */
+#editor{display:none; flex-direction:column; flex:1;}
+#waveWrap{position:relative; background:var(--soft); border-bottom:1px solid var(--line); user-select:none;}
+#ruler{display:block; width:100%; height:24px;}
+#wave{display:block; width:100%; height:200px; cursor:text; touch-action:none;}
 #waveInfo{
-  display:flex; gap:16px; padding:3px 14px; font-size:12px; color:var(--sub);
-  background:#131a2a; flex-wrap:wrap;
+  display:flex; gap:var(--s2) var(--s4); padding:var(--s1) var(--s4); font-size:var(--fs-xs); color:var(--sub);
+  background:var(--bg); flex-wrap:wrap; align-items:center;
 }
-#zoomBar{display:flex; align-items:center; gap:8px; padding:4px 14px; background:#131a2a;
+#waveInfo .num{color:var(--ink);}
+#infoHint{margin-left:auto;}
+kbd{font-family:var(--f-mono); font-size:var(--fs-xs); border:1px solid var(--line2); border-bottom-width:2px; border-radius:5px; padding:0 5px; color:var(--ink);}
+#zoomBar{display:flex; align-items:center; gap:var(--s2) var(--s3); padding:0 var(--s4); background:var(--bg);
   border-bottom:1px solid var(--line); flex-wrap:wrap;}
-#scrollRange{flex:1; min-width:120px;}
+#zoomBar label{font-size:var(--fs-xs);}
+#zoomRange{width:140px;}
+#scrollLabel{flex:1; min-width:200px;}
+#scrollRange{flex:1; min-width:120px; width:auto;}
 
-/* ── transport ── */
+/* ── 再生 ── */
 #transport{
-  display:flex; align-items:center; gap:10px; padding:8px 14px;
-  background:var(--bg2); border-bottom:1px solid var(--line); flex-wrap:wrap;
+  display:flex; align-items:center; gap:var(--s2) var(--s3); padding:var(--s2) var(--s4);
+  background:var(--soft); border-bottom:1px solid var(--line); flex-wrap:wrap;
 }
-#playBtn{width:46px; height:38px; font-size:17px;}
-#timeDisp{font-family:Consolas,monospace; font-size:15px; color:var(--accent2); min-width:15ch;}
-.tglOn{outline:2px solid var(--accent);}
+#playBtn{min-width:64px; min-height:52px; font-size:22px;}
+#stopBtn{min-width:52px; min-height:52px; font-size:20px;}
+#timeDisp{font-family:var(--f-mono); font-size:var(--fs-lg); color:var(--ink); min-width:15ch; font-variant-numeric:tabular-nums;}
+#transport .spacer{flex:1;}
+#transport label{font-size:var(--fs-xs);}
+#volRange{width:120px;}
 
-/* ── tabs ── */
-#tabs{display:flex; gap:4px; padding:8px 14px 0; flex-wrap:wrap; background:var(--bg);}
-#tabs button{border-radius:10px 10px 0 0; background:var(--panel); color:var(--sub);
-  border:1px solid var(--line); border-bottom:none; padding:7px 12px;}
-#tabs button.on{background:var(--panel2); color:var(--text); font-weight:bold;
-  border-color:var(--accent);}
-.panel{display:none; background:var(--panel2); border-top:2px solid var(--accent);
-  padding:14px 18px; }
+/* ── 機能タブ ── */
+#tabs{display:flex; gap:var(--s1); padding:var(--s3) var(--s4) 0; flex-wrap:wrap; background:var(--bg); border-bottom:1px solid var(--line);}
+#tabs button{border:none; border-radius:var(--r-sm) var(--r-sm) 0 0; background:transparent; color:var(--sub);
+  border-bottom:3px solid transparent; padding:0 var(--s3);}
+#tabs button:hover{color:var(--ink); background:var(--soft);}
+#tabs button.on{color:var(--ink); font-weight:700; border-bottom-color:var(--accent); background:var(--soft);}
+.panel{display:none; background:var(--soft); padding:var(--s4) var(--s4) var(--s5);}
 .panel.on{display:block;}
-.panel .row{display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:8px 0;}
-.panel .note{font-size:12px; color:var(--sub); margin:6px 0;}
-.panel .val{font-family:Consolas,monospace; color:var(--accent2); min-width:5.5ch; display:inline-block; text-align:right;}
-.panel h3{font-size:13.5px; color:var(--accent); margin:12px 0 4px;}
+.panel > *{max-width:var(--maxw);}
+.panel .row{display:flex; align-items:center; gap:var(--s2) var(--s3); flex-wrap:wrap; margin:var(--s2) 0;}
+.panel .note{font-size:var(--fs-xs); color:var(--sub); margin:var(--s2) 0; line-height:1.7; max-width:80ch;}
+.panel .val{font-family:var(--f-mono); color:var(--ink); min-width:5.5ch; display:inline-block; text-align:right; font-variant-numeric:tabular-nums;}
+.panel h3{font-size:var(--fs); color:var(--ink); margin:var(--s4) 0 0;}
 .panel h3:first-child{margin-top:0;}
-.hr{border-top:1px solid var(--line); margin:12px 0;}
+.panel h3 small{font-weight:400; color:var(--sub); font-size:var(--fs-xs);}
+.hr{border-top:1px solid var(--line); margin:var(--s4) 0;}
 
-/* ── stems ── */
-#stemsSec{padding:12px 18px;}
-#stemsSec h2{font-size:14px; color:var(--accent2); margin-bottom:8px;}
+/* ── 分離結果 ── */
+#stemsSec{padding:var(--s4);}
+#stemsSec h2{font-size:var(--fs-lg); margin-bottom:var(--s2);}
 .stem{
-  display:flex; align-items:center; gap:10px; background:var(--panel);
-  border:1px solid var(--line); border-radius:10px; padding:8px 12px; margin:6px 0; flex-wrap:wrap;
+  display:flex; align-items:center; gap:var(--s2) var(--s3); background:var(--card);
+  border:1px solid var(--line); border-radius:var(--r); padding:var(--s2) var(--s3); margin:var(--s2) 0; flex-wrap:wrap;
 }
-.stem .nm{font-weight:bold; min-width:14ch;}
-.stem .dr{color:var(--sub); font-size:12px;}
-.stem canvas{height:30px; width:160px; background:#10182a; border-radius:6px;}
+.stem .nm{font-weight:700; min-width:14ch;}
+.stem .dr{color:var(--sub); font-size:var(--fs-xs); font-family:var(--f-mono);}
+.stem canvas{height:36px; width:160px; background:var(--soft); border-radius:var(--r-sm);}
 
-/* ── progress overlay ── */
+/* ── 処理中 ── */
 #overlay{
-  position:fixed; inset:0; background:rgba(8,12,22,.82); z-index:50;
-  display:none; align-items:center; justify-content:center;
+  position:fixed; inset:0; background:rgba(10,12,16,.82); z-index:50;
+  display:none; align-items:center; justify-content:center; padding:var(--s4);
 }
 #overlay.on{display:flex;}
-#overlayBox{background:var(--panel); border:1px solid var(--line); border-radius:16px;
-  padding:26px 34px; text-align:center; min-width:320px;}
-#progLabel{margin-bottom:12px; font-size:15px;}
-#progOuter{width:100%; height:14px; background:var(--bg); border-radius:7px; overflow:hidden; margin-bottom:14px;}
-#progInner{height:100%; width:0%; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .15s;}
+#overlayBox{background:var(--card); border:1px solid var(--line2); border-radius:var(--r);
+  padding:var(--s5) var(--s6); text-align:center; width:min(440px,100%); box-shadow:var(--shadow-up);}
+#progLabel{margin-bottom:var(--s3); font-size:var(--fs);}
+#progOuter{width:100%; height:12px; background:var(--bg); border-radius:var(--r-pill); overflow:hidden; margin-bottom:var(--s4);}
+#progInner{height:100%; width:0%; background:var(--accent); transition:width .15s;}
 
-/* ── toast ── */
+/* ── 知らせ ── */
 #toast{
-  position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
-  background:#223052; border:1px solid var(--accent); border-radius:10px;
-  padding:10px 22px; z-index:60; display:none; max-width:90vw; box-shadow:0 6px 24px rgba(0,0,0,.5);
+  position:fixed; bottom:var(--s5); left:50%; transform:translateX(-50%);
+  background:var(--card); color:var(--ink); border:1px solid var(--accent-text); border-radius:var(--r-sm);
+  padding:var(--s3) var(--s5); z-index:60; display:none; max-width:min(640px,92vw); box-shadow:var(--shadow-up);
 }
-/* ── footer / クレジット(コンパクトな帯) ── */
+#toast.isErr{border-color:var(--ng); background:var(--ng-bg); padding-right:var(--s6);}
+#toast .x{position:absolute; top:2px; right:2px; min-height:40px; min-width:40px; padding:0; border:none; background:transparent; color:var(--ink);}
+
+/* ── フッター（クレジット） ── */
 footer{
   /* ロゴPNGは背景(#052532)が焼き込まれた不透明画像。地色をその色ぴったりに
      合わせ、楕円マスクで縁をぼかして溶け込ませている(地色を変えると四角い板に見える)。 */
   background:#052532; border-top:1px solid var(--line);
-  display:flex; align-items:center; justify-content:center; gap:14px; flex-wrap:wrap;
-  padding:9px 16px;
+  display:flex; align-items:center; justify-content:center; gap:var(--s3); flex-wrap:wrap;
+  padding:var(--s2) var(--s4); margin-top:var(--s5);
 }
 footer .hmLogo{
-  width:104px; height:auto; flex:none;
+  width:96px; height:auto; flex:none;
   -webkit-mask-image:radial-gradient(ellipse 74% 58% at 50% 50%, #000 56%, transparent 97%);
   mask-image:radial-gradient(ellipse 74% 58% at 50% 50%, #000 56%, transparent 97%);
 }
-footer .ftText{text-align:left; min-width:0;}
-footer .credit{font-size:12px; color:#cfe0e6;}
-footer .ftNote{font-size:11px; color:#7f96a0; line-height:1.45;}
-@media (max-width:700px){ #wave{height:130px;} .stem .nm{min-width:auto;} }
+footer .ftText{text-align:left; min-width:0; max-width:64ch; flex:1 1 320px; font-size:var(--fs-xs); line-height:1.6;}
+footer .credit{color:#d6e6ec;}
+footer .ftNote{color:#a9c0c9;}
+footer .ftLink{color:#d6e6ec; display:inline-block; min-height:24px; line-height:24px; padding:0 2px;}
+
+@media (max-width:700px){
+  header{position:static;}
+  header .grpLabel{display:none;}
+  #wave{height:150px;}
+  #infoHint{display:none;}
+  .stem .nm{min-width:auto;}
+  .panel input[type=range]{width:100%;}
+  .panel label{width:100%;}
+  #overlayBox{padding:var(--s5) var(--s4);}
+}
+@media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
 </style>
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 4v16M15 7v10M19 10v4M21 12h0"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></symbol>
+</svg>
+
 <header>
-  <span class="logo">🎙️</span><h1>オーディオスタジオ</h1>
+  <span class="brand"><svg class="ico"><use href="#i-wave"/></svg><h1>オーディオスタジオ</h1></span>
   <span id="fileName"></span>
   <span class="spacer"></span>
-  <button id="openBtn" class="ghost">📂 開く</button>
-  <button id="recBtn" class="ghost">⏺ 録音</button>
-  <button id="undoBtn" class="ghost" disabled>↩ 元に戻す</button>
-  <button id="redoBtn" class="ghost" disabled>↪ やり直す</button>
-  <button id="expWavBtn" class="good" disabled>💾 WAV</button>
-  <button id="expMp3Btn" class="good" disabled>💾 MP3</button>
-  <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac,.aac" style="display:none">
+  <span class="grp">
+    <button id="openBtn" class="ghost"><svg class="ico"><use href="#i-open"/></svg>開く</button>
+    <button id="recBtn" class="ghost"><svg class="ico"><use href="#i-mic"/></svg><span id="recLabel">録音</span></button>
+  </span>
+  <span class="grp">
+    <button id="undoBtn" class="ghost" disabled title="元に戻す（Ctrl+Z）"><svg class="ico"><use href="#i-undo"/></svg>元に戻す</button>
+    <button id="redoBtn" class="ghost" disabled title="やり直す（Ctrl+Y）"><svg class="ico"><use href="#i-redo"/></svg>やり直す</button>
+  </span>
+  <span class="grp" role="group" aria-label="書き出し">
+    <span class="grpLabel">書き出し</span>
+    <button id="expWavBtn" class="act" disabled><svg class="ico"><use href="#i-save"/></svg>WAV</button>
+    <button id="expMp3Btn" class="act" disabled><svg class="ico"><use href="#i-save"/></svg>MP3</button>
+  </span>
+  <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.flac,.aac" style="display:none" aria-label="音声ファイルを選ぶ">
 </header>
 
 <div id="dropzone">
-  <div class="big" id="dropBig">
-    <div class="icon">🎵</div>
+  <p class="lead">音声を切る・詰める・速さを変える<small>ブラウザだけで動く音声編集ツール。ファイルはこのPCの中だけで処理します。</small></p>
+  <div class="big" id="dropBig" role="button" tabindex="0" aria-label="音声ファイルを選ぶ">
+    <svg class="ico"><use href="#i-wave"/></svg>
     <b>ここに音声ファイルをドロップ</b>
-    <p>またはクリックして選択(MP3 / WAV / M4A / OGG など)<br>🎤 マイクから録音して始めることもできます</p>
+    <p>MP3・WAV・M4A・OGG など</p>
+    <span class="startBtns">
+      <button id="dropPick" class="primary" type="button"><svg class="ico"><use href="#i-open"/></svg>ファイルを選ぶ</button>
+      <button id="dropRec" type="button"><svg class="ico"><use href="#i-mic"/></svg>マイクで録音する</button>
+    </span>
   </div>
   <div id="featureCards">
-    <div class="fc"><b>🤫 無音カット</b>しゃべりの間を自動で詰める</div>
-    <div class="fc"><b>⏱️ 速度・ピッチ</b>声のまま速く/キーだけ変更</div>
-    <div class="fc"><b>🎤 ボーカルカット</b>カラオケ音源づくり</div>
-    <div class="fc"><b>🥁 楽器分離</b>ドラムとメロディに分ける</div>
-    <div class="fc"><b>🤖 AI分離</b>ボーカル/ドラム/ベース/その他</div>
-    <div class="fc"><b>✨ 声くっきり</b>聞き取り教材・ノイズ除去</div>
+    <div class="fc"><b>無音カット</b>しゃべりの間を自動で詰める</div>
+    <div class="fc"><b>速度・ピッチ</b>声のまま速く／キーだけ変える</div>
+    <div class="fc"><b>ボーカルカット</b>カラオケ音源づくり</div>
+    <div class="fc"><b>楽器分離</b>ドラムとメロディに分ける</div>
+    <div class="fc"><b>AI分離</b>ボーカル・ドラム・ベース・その他</div>
+    <div class="fc"><b>声くっきり・ノイズ除去</b>聞き取り教材づくりに</div>
   </div>
 </div>
 
 <div id="editor">
   <div id="waveWrap">
-    <canvas id="ruler"></canvas>
-    <canvas id="wave"></canvas>
+    <canvas id="ruler" aria-hidden="true"></canvas>
+    <canvas id="wave" role="img" aria-label="波形。ドラッグで範囲を選び、クリックで再生位置を決めます"></canvas>
   </div>
   <div id="waveInfo">
-    <span id="infoDur"></span><span id="infoFmt"></span><span id="infoSel"></span><span id="infoHint">ドラッグで範囲選択 / クリックで再生位置</span>
+    <span id="infoDur" class="num"></span><span id="infoFmt"></span><span id="infoSel" class="num"></span>
+    <span id="infoHint">ドラッグで範囲選択・クリックで再生位置　<kbd>Space</kbd> 再生　<kbd>Delete</kbd> 削除　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 元に戻す</span>
   </div>
   <div id="zoomBar">
-    🔍 <input type="range" id="zoomRange" min="0" max="100" value="0" style="width:130px">
-    <button id="fitBtn" class="ghost" style="padding:3px 10px">全体</button>
-    <input type="range" id="scrollRange" min="0" max="1000" value="0">
+    <label>拡大 <input type="range" id="zoomRange" min="0" max="100" value="0"></label>
+    <button id="fitBtn" class="ghost">全体を表示</button>
+    <label id="scrollLabel">表示位置 <input type="range" id="scrollRange" min="0" max="1000" value="0"></label>
   </div>
   <div id="transport">
-    <button id="playBtn" class="primary">▶</button>
-    <button id="stopBtn">⏹</button>
-    <button id="loopBtn" title="選択範囲をループ再生">🔁 ループ</button>
+    <button id="playBtn" class="primary" aria-label="再生・一時停止（Space）">▶</button>
+    <button id="stopBtn" aria-label="停止して先頭へ">■</button>
+    <button id="loopBtn" title="選択範囲をくり返し再生" aria-pressed="false"><svg class="ico"><use href="#i-loop"/></svg>くり返し</button>
     <span id="timeDisp">0:00.00 / 0:00.00</span>
     <span class="spacer"></span>
-    <label>音量 <input type="range" id="volRange" min="0" max="150" value="100" style="width:100px"></label>
+    <label>聞く音量 <input type="range" id="volRange" min="0" max="150" value="100"></label>
   </div>
 
-  <div id="tabs">
-    <button data-p="pEdit" class="on">✂️ 編集</button>
-    <button data-p="pSilence">🤫 無音カット</button>
-    <button data-p="pSpeed">⏱️ 速度・ピッチ</button>
-    <button data-p="pVolume">🔊 音量</button>
-    <button data-p="pClear">✨ クリア・EQ</button>
-    <button data-p="pVocal">🎤 ボーカル</button>
-    <button data-p="pHpss">🥁 楽器分離</button>
-    <button data-p="pAi">🤖 AI分離</button>
+  <div id="tabs" role="tablist" aria-label="機能">
+    <button data-p="pEdit" class="on" role="tab" aria-selected="true">編集</button>
+    <button data-p="pSilence" role="tab" aria-selected="false">無音カット</button>
+    <button data-p="pSpeed" role="tab" aria-selected="false">速度・ピッチ</button>
+    <button data-p="pVolume" role="tab" aria-selected="false">音量</button>
+    <button data-p="pClear" role="tab" aria-selected="false">EQ・ノイズ</button>
+    <button data-p="pVocal" role="tab" aria-selected="false">ボーカル</button>
+    <button data-p="pHpss" role="tab" aria-selected="false">楽器分離</button>
+    <button data-p="pAi" role="tab" aria-selected="false">AI分離</button>
   </div>
 
-  <div class="panel on" id="pEdit">
+  <div class="panel on" id="pEdit" role="tabpanel">
     <div class="row">
-      <button id="trimBtn" class="primary">✂️ 選択範囲だけ残す</button>
-      <button id="delBtn" class="warn">🗑️ 選択範囲を削除</button>
-      <button id="silInsBtn">➕ 無音を挿入</button>
-      <input type="number" id="silInsSec" value="1" min="0.1" step="0.1" style="width:60px">秒
-      <button id="revBtn">🔄 逆再生化</button>
+      <button id="trimBtn" class="act">選択範囲だけ残す</button>
+      <button id="delBtn" class="warn">選択範囲を削除</button>
+      <button id="revBtn">逆再生にする</button>
     </div>
     <div class="row">
-      <button id="selAllBtn" class="ghost">全選択</button>
-      <button id="selNoneBtn" class="ghost">選択解除</button>
-      <button id="expSelBtn" class="ghost">💾 選択範囲だけWAV書き出し</button>
+      <button id="silInsBtn">無音を入れる</button>
+      <label>長さ <input type="number" id="silInsSec" value="1" min="0.1" step="0.1"><span class="unit">秒</span></label>
     </div>
-    <p class="note">💡 削除やトリムは「↩ 元に戻す」でいつでも取り消せます。範囲を選ばずに実行すると全体が対象になります。</p>
+    <div class="row">
+      <button id="selAllBtn" class="ghost">全部を選ぶ</button>
+      <button id="selNoneBtn" class="ghost">選択を外す</button>
+      <button id="expSelBtn" class="ghost"><svg class="ico"><use href="#i-save"/></svg>選択範囲だけWAVで書き出す</button>
+    </div>
+    <p class="note">削除やトリムは「元に戻す」で取り消せます。範囲を選ばずに実行すると全体が対象です。</p>
   </div>
 
-  <div class="panel" id="pSilence">
+  <div class="panel" id="pSilence" role="tabpanel">
     <div class="row">
-      <label>しきい値 <input type="range" id="silTh" min="-60" max="-20" value="-40" style="width:140px"> <span class="val" id="silThV">-40dB</span></label>
-      <label>最短の無音 <input type="range" id="silMin" min="0.1" max="2" step="0.1" value="0.5" style="width:120px"> <span class="val" id="silMinV">0.5秒</span></label>
-      <label>残す余白 <input type="range" id="silPad" min="0" max="300" step="10" value="100" style="width:100px"> <span class="val" id="silPadV">100ms</span></label>
+      <label>無音とみなす大きさ <input type="range" id="silTh" min="-60" max="-20" value="-40"> <span class="val" id="silThV">-40dB</span></label>
+      <label>これより長い無音 <input type="range" id="silMin" min="0.1" max="2" step="0.1" value="0.5"> <span class="val" id="silMinV">0.5秒</span></label>
+      <label>前後に残す余白 <input type="range" id="silPad" min="0" max="300" step="10" value="100"> <span class="val" id="silPadV">100ms</span></label>
     </div>
     <div class="row">
-      <button id="silDetectBtn" class="primary">🔍 無音を検出(プレビュー)</button>
-      <button id="silCutBtn" class="warn" disabled>✂️ 無音をカットする</button>
+      <button id="silDetectBtn" class="act">無音をさがす（プレビュー）</button>
+      <button id="silCutBtn" class="warn" disabled>見つけた無音をカットする</button>
       <span id="silResult" class="note"></span>
     </div>
-    <p class="note">💡 インタビューや朗読の「間」を自動で詰めます。検出された無音は波形上にオレンジで表示されます。</p>
+    <p class="note">インタビューや朗読の「間」を自動で詰めます。見つけた無音は波形の上にオレンジで出ます。カットは「無音をさがす」のあとで押せます。</p>
   </div>
 
-  <div class="panel" id="pSpeed">
-    <h3>⏱️ 速度だけ変える(声の高さはそのまま)</h3>
+  <div class="panel" id="pSpeed" role="tabpanel">
+    <h3>速度だけ変える <small>声の高さはそのまま</small></h3>
     <div class="row">
-      <input type="range" id="spdRange" min="50" max="200" value="100" style="width:200px"> <span class="val" id="spdV">1.00倍</span>
+      <label>速さ <input type="range" id="spdRange" min="50" max="200" value="100"> <span class="val" id="spdV">1.00倍</span></label>
       <button class="ghost spdPre" data-v="75">0.75</button>
       <button class="ghost spdPre" data-v="125">1.25</button>
       <button class="ghost spdPre" data-v="150">1.5</button>
       <button class="ghost spdPre" data-v="200">2.0</button>
-      <button id="spdApply" class="primary">適用</button>
+      <button id="spdApply" class="act">速さを変える</button>
     </div>
-    <h3>🎹 ピッチだけ変える(速さはそのまま)</h3>
+    <h3>音の高さだけ変える <small>速さはそのまま</small></h3>
     <div class="row">
-      <input type="range" id="pitRange" min="-12" max="12" value="0" style="width:200px"> <span class="val" id="pitV">0半音</span>
+      <label>高さ <input type="range" id="pitRange" min="-12" max="12" value="0"> <span class="val" id="pitV">0半音</span></label>
       <button class="ghost pitPre" data-v="-2">-2</button>
       <button class="ghost pitPre" data-v="-1">-1</button>
       <button class="ghost pitPre" data-v="1">+1</button>
       <button class="ghost pitPre" data-v="2">+2</button>
-      <button id="pitApply" class="primary">適用</button>
+      <button id="pitApply" class="act">高さを変える</button>
     </div>
-    <h3>📼 速度もピッチも一緒に(テープ早回し式)</h3>
+    <h3>速さと高さを一緒に変える <small>テープの早回しと同じ</small></h3>
     <div class="row">
-      <input type="range" id="tapeRange" min="50" max="200" value="100" style="width:200px"> <span class="val" id="tapeV">1.00倍</span>
-      <button id="tapeApply" class="primary">適用</button>
+      <label>倍率 <input type="range" id="tapeRange" min="50" max="200" value="100"> <span class="val" id="tapeV">1.00倍</span></label>
+      <button id="tapeApply" class="act">早回しにする</button>
     </div>
-    <p class="note">💡 合唱の練習用にキーを下げる、聞き取り教材をゆっくりにする、などに。範囲選択中はその範囲だけに適用されます。</p>
+    <p class="note">合唱の練習用にキーを下げる、聞き取り教材をゆっくりにする、などに。範囲を選んでいるときはその範囲だけに適用します。</p>
   </div>
 
-  <div class="panel" id="pVolume">
+  <div class="panel" id="pVolume" role="tabpanel">
     <div class="row">
-      <label>音量調整 <input type="range" id="gainRange" min="-24" max="24" value="0" style="width:200px"> <span class="val" id="gainV">0dB</span></label>
-      <button id="gainApply" class="primary">適用</button>
+      <label>音量 <input type="range" id="gainRange" min="-24" max="24" value="0"> <span class="val" id="gainV">0dB</span></label>
+      <button id="gainApply" class="act">音量を変える</button>
     </div>
     <div class="row">
-      <button id="normBtn" class="primary">📏 ノーマライズ(音量を最大化)</button>
-      <button id="fadeInBtn">📈 フェードイン</button>
-      <button id="fadeOutBtn">📉 フェードアウト</button>
+      <button id="normBtn">ノーマライズ（割れない最大まで上げる）</button>
+      <button id="fadeInBtn">フェードイン</button>
+      <button id="fadeOutBtn">フェードアウト</button>
     </div>
-    <p class="note">💡 フェードは選択範囲にかかります(未選択なら先頭/末尾の3秒)。ノーマライズは複数の曲の音量を揃えるときにも便利。</p>
+    <p class="note">フェードは選択範囲にかかります（選んでいなければ先頭／末尾の3秒）。</p>
   </div>
 
-  <div class="panel" id="pClear">
-    <h3>🎚️ かんたんイコライザー</h3>
+  <div class="panel" id="pClear" role="tabpanel">
+    <h3>かんたんイコライザー</h3>
     <div class="row">
-      <label>低音 <input type="range" id="eqLow" min="-12" max="12" value="0" style="width:110px"> <span class="val" id="eqLowV">0</span></label>
-      <label>中音 <input type="range" id="eqMid" min="-12" max="12" value="0" style="width:110px"> <span class="val" id="eqMidV">0</span></label>
-      <label>高音 <input type="range" id="eqHigh" min="-12" max="12" value="0" style="width:110px"> <span class="val" id="eqHighV">0</span></label>
-      <button id="eqApply" class="primary">適用</button>
+      <label>低音 <input type="range" id="eqLow" min="-12" max="12" value="0"> <span class="val" id="eqLowV">0</span></label>
+      <label>中音 <input type="range" id="eqMid" min="-12" max="12" value="0"> <span class="val" id="eqMidV">0</span></label>
+      <label>高音 <input type="range" id="eqHigh" min="-12" max="12" value="0"> <span class="val" id="eqHighV">0</span></label>
+      <button id="eqApply" class="act">イコライザーをかける</button>
     </div>
     <div class="hr"></div>
-    <h3>🗣️ 声くっきり(ワンタッチ)</h3>
+    <h3>声くっきり（ワンタッチ）</h3>
     <div class="row">
-      <button id="voiceBtn" class="good">🗣️ 声を聞き取りやすくする</button>
-      <span class="note">低域カット+声の帯域を強調+音量を均一化。インタビュー・朗読・会議録音に。</span>
+      <button id="voiceBtn" class="act">声を聞き取りやすくする</button>
+      <span class="note">低い雑音を切り、声の帯域を強め、音量をそろえます。インタビュー・朗読・会議の録音に。</span>
     </div>
     <div class="hr"></div>
-    <h3>🧹 ノイズ除去</h3>
+    <h3>ノイズ除去</h3>
     <div class="row">
-      <button id="noiseLearnBtn">1️⃣ ノイズだけの区間を選択して学習</button>
-      <span id="noiseState" class="note">未学習(自動推定で除去します)</span>
+      <button id="noiseLearnBtn">① ノイズだけの区間を選んで学習</button>
+      <span id="noiseState" class="note">未学習（自動推定で除去します）</span>
     </div>
     <div class="row">
-      <label>強さ <input type="range" id="noiseAmt" min="1" max="10" value="4" style="width:140px"> <span class="val" id="noiseAmtV">4</span></label>
-      <button id="noiseApplyBtn" class="primary">🧹 ノイズ除去を実行</button>
+      <label>強さ <input type="range" id="noiseAmt" min="1" max="10" value="4"> <span class="val" id="noiseAmtV">4</span></label>
+      <button id="noiseApplyBtn" class="act">② ノイズを除去する</button>
     </div>
-    <p class="note">💡 「サー」というヒスノイズやエアコンの音などの定常ノイズに効きます。まずノイズだけが鳴っている部分を範囲選択して「学習」すると精度が上がります。</p>
+    <p class="note">「サー」というヒスノイズやエアコンの音など、ずっと鳴っている雑音に効きます。ノイズだけが鳴っている部分を選んで「学習」すると精度が上がります。ノイズ除去は範囲を選んでいても全体にかかります。</p>
   </div>
 
-  <div class="panel" id="pVocal">
-    <h3>🎤 ボーカルカット(カラオケ化)</h3>
+  <div class="panel" id="pVocal" role="tabpanel">
+    <h3>ボーカルカット（カラオケ化）</h3>
     <div class="row">
-      <label>強さ <input type="range" id="vocAmt" min="0" max="100" value="100" style="width:160px"> <span class="val" id="vocAmtV">100%</span></label>
-      <label><input type="checkbox" id="vocBass" checked> 低音(ベース・ドラム)を残す</label>
-      <button id="vocCutBtn" class="primary">🎤 ボーカルカット実行</button>
+      <label>強さ <input type="range" id="vocAmt" min="0" max="100" value="100"> <span class="val" id="vocAmtV">100%</span></label>
+      <label><input type="checkbox" id="vocBass" checked> 低音（ベース・ドラム）を残す</label>
+      <button id="vocCutBtn" class="act">ボーカルを消す</button>
     </div>
-    <p class="note">⚠️ 「真ん中に歌声・左右に楽器」というよくあるステレオ曲で効果があります。曲によって効き具合は変わります。モノラル音源には使えません。もっときれいに消したいときは「🤖 AI分離」へ。</p>
+    <p class="note">⚠ 「真ん中に歌声・左右に楽器」というよくあるステレオ曲で効きます。曲によって効き具合は変わり、モノラル音源には使えません。もっときれいに消したいときは「AI分離」へ。</p>
     <div class="hr"></div>
-    <h3>🗣️ ボーカルを聞きやすくする</h3>
+    <h3>ボーカルを聞きやすくする</h3>
     <div class="row">
-      <button id="vocUpBtn" class="good">🗣️ ボーカル強調</button>
-      <span class="note">歌声・話し声の帯域を持ち上げて聞き取りやすくします(歌詞の聞き取りに)。</span>
+      <button id="vocUpBtn" class="act">ボーカルを強める</button>
+      <span class="note">歌声・話し声の帯域を持ち上げます（歌詞の聞き取りに）。</span>
     </div>
   </div>
 
-  <div class="panel" id="pHpss">
-    <h3>🥁 ドラムとメロディに分ける(かんたん分離・オフラインOK)</h3>
+  <div class="panel" id="pHpss" role="tabpanel">
+    <h3>ドラムとメロディに分ける <small>かんたん分離・ネット不要</small></h3>
     <div class="row">
-      <button id="hpssBtn" class="primary">🥁 分離を実行</button>
-      <label>分離の強さ <select id="hpssMode">
-        <option value="soft">ナチュラル(混ざりは残る)</option>
+      <label>分け方 <select id="hpssMode">
+        <option value="soft">ナチュラル（混ざりは残る）</option>
         <option value="hard" selected>標準</option>
-        <option value="xhard">くっきり(音質は硬め)</option>
+        <option value="xhard">くっきり（音質は硬め）</option>
       </select></label>
+      <button id="hpssBtn" class="act">2つに分ける</button>
     </div>
-    <p class="note">💡 音の性質(トントンと鳴る打楽器 vs 伸びるメロディ)を利用した信号処理で「🥁ドラム・パーカッション」と「🎹メロディ・その他」の2つに分けます。ネット接続不要・数秒〜数十秒で完了。結果は下の「分離結果」に追加されます。<br>⚠️ 楽器ごとの完全な分離ではありません。ボーカル/ベースまで分けたいときは「🤖 AI分離」を使ってください。</p>
+    <p class="note">トントンと鳴る打楽器と、伸びるメロディの性質の違いで「ドラム・パーカッション」と「メロディ・その他」に分けます。数秒〜数十秒で終わり、結果は下の「分離結果」に並びます。<br>⚠ 楽器ごとの完全な分離ではありません。ボーカルやベースまで分けたいときは「AI分離」を使ってください。</p>
   </div>
 
-  <div class="panel" id="pAi">
-    <h3>🤖 AI楽器分離(ボーカル / ドラム / ベース / その他)</h3>
+  <div class="panel" id="pAi" role="tabpanel">
+    <h3>AIで4つに分ける <small>ボーカル・ドラム・ベース・その他</small></h3>
     <div class="row" id="aiRow">
-      <button id="aiBtn" class="primary">🤖 AIで4パートに分離</button>
+      <button id="aiBtn" class="act">AIで4つに分ける</button>
       <span id="aiState" class="note"></span>
     </div>
-    <p class="note" id="aiNote">💡 AIモデル(約170MB。このページを開くたびに最初の1回ダウンロードします)で本格的に4パートへ分離します。ネット接続が必要です(学校の回線やスマホの通信量に注意)。曲の長さによって数分かかります。<br>🎸 バンド練習用に「ドラムだけ消す」「ベースだけ聞く」などは、分離後に下の分離結果から必要なパートだけ書き出してください。</p>
+    <p class="note" id="aiNote">AIモデル（約170MB）を初回だけダウンロードし、このPCのブラウザに保存します。2回目からはダウンロードしません。AIの部品を読み込むためネット接続が必要で、曲の長さによって数分かかります。<br>「ドラムだけ消す」「ベースだけ聞く」などは、分離のあと下の分離結果から必要なパートだけ書き出してください。</p>
   </div>
 
   <div id="stemsSec" style="display:none">
-    <h2>🎛️ 分離結果</h2>
+    <h2>分離結果</h2>
     <div id="stemList"></div>
   </div>
 </div>
 
-<div id="overlay">
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="progLabel">
   <div id="overlayBox">
-    <div id="progLabel">処理中…</div>
+    <div id="progLabel" aria-live="polite">処理中…</div>
     <div id="progOuter"><div id="progInner"></div></div>
     <button id="cancelBtn" class="danger">キャンセル</button>
   </div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <footer>
   <img class="hmLogo" src="assets/hm-works-logo.png" alt="H.M Works" onerror="this.style.display='none'">
   <div class="ftText">
-    <div class="credit">作成: H.M(中学校 技術科教員)</div>
-    <div class="ftNote">🎙️ オーディオスタジオ — ブラウザだけで動く音声編集ツール／ファイルはPCの外に送信されません(AI分離のモデル取得時のみ通信)</div>
+    <div class="credit">作成: H.M（中学校 技術科教員）</div>
+    <div class="ftNote">オーディオスタジオ — ブラウザだけで動く音声編集ツール／音声ファイルはPCの外に送信しません（ネットを使うのはAI分離の部品とモデルを取りに行くときだけ）。MP3書き出しに <a href="https://lame.sourceforge.io/" target="_blank" rel="noopener" class="ftLink">LAME</a>（lamejs・LGPL）を使っています。</div>
   </div>
 </footer>
 <script>
@@ -947,9 +1042,18 @@ function fmtTime(s){
 }
 function toast(msg, ms){
   const t = $('toast');
-  t.textContent = msg; t.style.display = 'block';
+  const isErr = /^(⚠|エラー)/.test(msg);
   clearTimeout(t._tm);
-  t._tm = setTimeout(()=>t.style.display='none', ms||3200);
+  t.textContent = msg; t.classList.toggle('isErr', isErr);
+  t.setAttribute('role', isErr ? 'alert' : 'status');
+  if(isErr){
+    const x = document.createElement('button');
+    x.className = 'x'; x.setAttribute('aria-label','閉じる'); x.textContent = '✕';
+    x.onclick = ()=> t.style.display = 'none';
+    t.appendChild(x);
+  }
+  t.style.display = 'block';
+  if(!isErr) t._tm = setTimeout(()=>t.style.display='none', ms||3200);
 }
 
 // ── 進捗オーバーレイ ──
@@ -1046,7 +1150,7 @@ function updateUiState(){
   const has = !!doc;
   $('expWavBtn').disabled = !has; $('expMp3Btn').disabled = !has;
   if(has){
-    $('infoDur').textContent = '⏱ ' + fmtTime(dur());
+    $('infoDur').textContent = '長さ ' + fmtTime(dur());
     $('infoFmt').textContent = doc.sr + 'Hz / ' + (doc.chs.length===2?'ステレオ':'モノラル');
     $('infoSel').textContent = sel ? ('選択: '+fmtTime(sel.a)+' → '+fmtTime(sel.b)+' ('+fmtTime(sel.b-sel.a)+')') : '';
   }
@@ -1074,7 +1178,7 @@ async function loadArrayBuffer(ab, name, opts){
   $('zoomRange').value = 0; $('scrollRange').value = 0;
   $('dropzone').style.display = 'none';
   $('editor').style.display = 'flex';
-  $('fileName').textContent = '🎵 ' + doc.name;
+  $('fileName').textContent = doc.name;
   playBufCache = null; waveCache = null;
   resizeCanvases(); updateUiState(); drawAll();
   toast('読み込みました: ' + doc.name + '(' + fmtTime(dur()) + ')');
@@ -1087,6 +1191,9 @@ async function loadFile(file){
 }
 $('openBtn').onclick = ()=> $('fileInput').click();
 $('dropBig').onclick = ()=> $('fileInput').click();
+$('dropBig').onkeydown = e=>{ if(e.target===$('dropBig') && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); $('fileInput').click(); } };
+$('dropPick').onclick = e=>{ e.stopPropagation(); $('fileInput').click(); };
+$('dropRec').onclick = e=>{ e.stopPropagation(); $('recBtn').click(); };
 $('fileInput').onchange = e => { loadFile(e.target.files[0]); e.target.value=''; };
 document.addEventListener('dragover', e=>{ e.preventDefault(); if(!busy) $('dropBig').classList.add('drag'); });
 document.addEventListener('dragleave', ()=> $('dropBig').classList.remove('drag'));
@@ -1113,15 +1220,15 @@ $('recBtn').onclick = async ()=>{
     rec.onstop = async ()=>{
       stream.getTracks().forEach(t=>t.stop());
       recState = null;
-      $('recBtn').textContent = '⏺ 録音';
-      $('recBtn').style.color = '';
+      $('recLabel').textContent = '録音';
+      $('recBtn').classList.remove('recOn');
       const blob = new Blob(chunks, {type: rec.mimeType});
       await loadArrayBuffer(await blob.arrayBuffer(), '録音 ' + new Date().toLocaleTimeString(), {recorded:true});
     };
     rec.start();
     recState = {rec};
-    $('recBtn').textContent = '⏹ 録音停止';
-    $('recBtn').style.color = '#ff6b7a';
+    $('recLabel').textContent = '録音を止める';
+    $('recBtn').classList.add('recOn');
     toast('🎤 録音中… もう一度押すと停止します');
   }catch(e){ toast('⚠️ マイクを使用できませんでした'); }
 };
@@ -1150,7 +1257,7 @@ function buildWaveCache(){
   const off = document.createElement('canvas');
   off.width = W; off.height = H;
   const g = off.getContext('2d');
-  g.fillStyle = '#131a2a'; g.fillRect(0,0,W,H);
+  g.fillStyle = '#1a1d24'; g.fillRect(0,0,W,H);
   if(!doc) return off;
   const nCh = doc.chs.length;
   const laneH = H/nCh;
@@ -1170,21 +1277,21 @@ function buildWaveCache(){
       const y1 = mid - mx*amp, y2 = mid - mn*amp;
       g.fillRect(px, y1, 1, Math.max(1, y2-y1));
     }
-    if(nCh>1 && ch===0){ g.fillStyle='#2e3a58'; g.fillRect(0, laneH-0.5, W, 1); }
+    if(nCh>1 && ch===0){ g.fillStyle='#2f3440'; g.fillRect(0, laneH-0.5, W, 1); }
   }
   return off;
 }
 
 function drawRuler(){
   const c = $('ruler'), g = c.getContext('2d'), W = c.width, H = c.height;
-  g.fillStyle = '#0e1422'; g.fillRect(0,0,W,H);
+  g.fillStyle = '#14161c'; g.fillRect(0,0,W,H);
   if(!doc) return;
   const dpr = window.devicePixelRatio||1;
   const steps = [0.01,0.02,0.05,0.1,0.2,0.5,1,2,5,10,15,30,60,120,300,600];
   let step = steps[steps.length-1];
   for(const s of steps){ if(s/view.dur*W >= 70*dpr){ step = s; break; } }
-  g.fillStyle = '#93a0bd'; g.font = (10*dpr)+'px Consolas,monospace';
-  g.strokeStyle = '#2e3a58';
+  g.fillStyle = '#a3aab8'; g.font = (12*dpr)+'px Consolas,monospace';
+  g.strokeStyle = '#2f3440';
   const t0 = Math.ceil(view.start/step)*step;
   for(let t=t0; t<=view.start+view.dur; t+=step){
     const x = timeToX(t, W);
@@ -1197,7 +1304,7 @@ function drawRuler(){
 function drawAll(){
   drawRuler();
   const c = $('wave'), g = c.getContext('2d'), W = c.width, H = c.height;
-  if(!doc){ g.fillStyle='#131a2a'; g.fillRect(0,0,W,H); return; }
+  if(!doc){ g.fillStyle='#1a1d24'; g.fillRect(0,0,W,H); return; }
   $('timeDisp').textContent = fmtTime(playState ? playPos() : cursor) + ' / ' + fmtTime(dur());
   if(!waveCache) waveCache = buildWaveCache();
   g.drawImage(waveCache, 0, 0);
@@ -1220,7 +1327,7 @@ function drawAll(){
   }
   // カーソル
   const cx = timeToX(cursor, W);
-  g.fillStyle = '#e8ecf5'; g.fillRect(cx, 0, 1.5, H);
+  g.fillStyle = '#eceff4'; g.fillRect(cx, 0, 1.5, H);
   // 再生ヘッド
   if(playState){
     const t = playPos();
@@ -1365,6 +1472,7 @@ $('playBtn').onclick = ()=>{
 $('stopBtn').onclick = ()=>{ stopPlayback(); cursor = sel?sel.a:0; drawAll(); };
 $('loopBtn').onclick = ()=>{
   $('loopBtn').classList.toggle('tglOn');
+  $('loopBtn').setAttribute('aria-pressed', $('loopBtn').classList.contains('tglOn'));
   if(playState) startPlayback(playPos());
 };
 $('volRange').oninput = e => masterGain.gain.value = e.target.value/100;
@@ -1372,7 +1480,8 @@ $('volRange').oninput = e => masterGain.gain.value = e.target.value/100;
 // ── タブ ──
 document.querySelectorAll('#tabs button').forEach(b=>{
   b.onclick = ()=>{
-    document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('#tabs button').forEach(x=>{ x.classList.remove('on'); x.setAttribute('aria-selected','false'); });
+    b.setAttribute('aria-selected','true');
     document.querySelectorAll('.panel').forEach(x=>x.classList.remove('on'));
     b.classList.add('on');
     $(b.dataset.p).classList.add('on');
@@ -1549,15 +1658,29 @@ $('vocUpBtn').onclick = ()=> applyRange('ボーカルを強調しています…
 $('hpssBtn').onclick = ()=> runOp('ドラムとメロディに分離しています…', async ()=>{
   if(dur() > 12*60){ toast('⚠️ 12分を超える音源は分割してから実行してください'); return; }
   const res = await hpssSeparate(doc.chs, doc.sr, $('hpssMode').value, mkProg());
-  addStem('🥁 ドラム・パーカッション', res.percussive, doc.sr);
-  addStem('🎹 メロディ・その他', res.harmonic, doc.sr);
+  addStem('ドラム・パーカッション', res.percussive, doc.sr);
+  addStem('メロディ・その他', res.harmonic, doc.sr);
   toast('🥁 分離しました!下の「分離結果」で聞き比べできます');
 });
 
 // ── 🤖 AI分離 ──
 const AI_ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/ort.all.min.mjs';
 const AI_LIB_URL = 'https://cdn.jsdelivr.net/npm/demucs-web@1.0.2/src/index.js';
-$('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async ()=>{
+// モデルは版(コミットID)を固定して取る。持ち主が差し替えても動きが変わらない
+const AI_MODEL_URL = 'https://huggingface.co/timcsy/demucs-web-onnx/resolve/92e33df61cfc9eb820272aaa62d2ef6dcf4d950d/htdemucs_embedded.onnx';
+const AI_MODEL_MB = 172;
+const AI_CACHE = 'audio-studio-ai-v1';
+async function aiCacheOpen(){ try{ return ('caches' in window) ? await caches.open(AI_CACHE) : null; }catch(e){ return null; } }
+$('aiBtn').onclick = async ()=>{
+  if(!doc || busy) return;
+  if(!aiProcessor){
+    const cache = await aiCacheOpen();
+    const has = cache ? !!(await cache.match(AI_MODEL_URL)) : false;
+    if(!has && !confirm('AIモデル(約'+AI_MODEL_MB+'MB)をダウンロードします。\n学校の回線やスマホのテザリングでは時間と通信量に注意してください。\nダウンロードしたモデルはこのPCのブラウザに保存し、次からは使い回します。\n\nダウンロードを始めますか？')) return;
+  }
+  runAi();
+};
+const runAi = ()=> runOp('AI分離の準備をしています…', async ()=>{
   if(dur() > 10*60){ toast('⚠️ 10分を超える音源はメモリ不足になりやすいため、分割してから実行してください'); return; }
   const ac = new AbortController();
   const onCancel = ()=> ac.abort();
@@ -1579,9 +1702,14 @@ $('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async 
           $('progInner').style.width = (40+progress*60).toFixed(1)+'%';
         },
       });
-      // モデルは自前で取得する(キャンセルで通信を止められるように)
-      const res = await fetch(lib.CONSTANTS.DEFAULT_MODEL_URL, {signal: ac.signal});
-      if(!res.ok) throw new Error('モデルを取得できませんでした(HTTP '+res.status+')');
+      // 保存済みならそれを使う。なければ取得して保存する(キャンセルで通信を止められるように自前で取る)
+      const cache = await aiCacheOpen();
+      let res = cache ? await cache.match(AI_MODEL_URL) : null;
+      const fromCache = !!res;
+      if(!res){
+        res = await fetch(AI_MODEL_URL, {signal: ac.signal});
+        if(!res.ok) throw new Error('モデルを取得できませんでした(HTTP '+res.status+')');
+      }
       const total = +res.headers.get('Content-Length') || 0;
       const reader = res.body.getReader();
       const parts = []; let loaded = 0;
@@ -1590,13 +1718,17 @@ $('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async 
         if(done) break;
         parts.push(value); loaded += value.length;
         const f = total ? loaded/total : 0;
-        $('progLabel').textContent = 'AIモデルをダウンロード中… '+(loaded/1048576).toFixed(0)+'MB'+(total?' / '+(total/1048576).toFixed(0)+'MB':'');
+        $('progLabel').textContent = (fromCache ? '保存してあるAIモデルを読み込み中… ' : 'AIモデルをダウンロード中… ')+(loaded/1048576).toFixed(0)+'MB'+(total?' / '+(total/1048576).toFixed(0)+'MB':'');
         $('progInner').style.width = (f*40).toFixed(1)+'%';
         $('aiState').textContent = 'モデル取得中 '+((f*100)|0)+'%';
       }
       const model = new Uint8Array(loaded);
       { let ofs = 0; for(const v of parts){ model.set(v, ofs); ofs += v.length; } }
       parts.length = 0;
+      if(cache && !fromCache){
+        try{ await cache.put(AI_MODEL_URL, new Response(model, {headers:{'Content-Type':'application/octet-stream','Content-Length':String(loaded)}})); }
+        catch(e){ console.warn('AIモデルを保存できませんでした(次回もダウンロードします)', e); }
+      }
       $('progLabel').textContent = 'AIモデルを準備しています…(しばらく止まって見えることがあります)';
       await proc.loadModel(model.buffer);
       checkCancel();
@@ -1608,7 +1740,7 @@ $('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async 
     if(doc.sr !== 44100) chs = resampleCubic(chs, doc.sr/44100);
     const L = chs[0], R = chs.length>1 ? chs[1] : chs[0];
     const r = await aiProcessor.separate(L, R);
-    const names = [['vocals','🎤 ボーカル(AI)'],['drums','🥁 ドラム(AI)'],['bass','🎸 ベース(AI)'],['other','🎹 その他(AI)']];
+    const names = [['vocals','ボーカル(AI)'],['drums','ドラム(AI)'],['bass','ベース(AI)'],['other','その他(AI)']];
     for(const [key,label] of names){
       const s = r[key];
       if(s) addStem(label, [s.left, s.right], 44100);
@@ -1634,15 +1766,15 @@ function addStem(name, chs, sr){
   div.className = 'stem';
   const dr = fmtTime(chs[0].length/sr);
   div.innerHTML = '<span class="nm">'+name+'</span><canvas></canvas><span class="dr">'+dr+'</span>'+
-    '<button class="pl primary">▶</button><button class="wv">💾 WAV</button><button class="m3">💾 MP3</button>'+
-    '<button class="op ghost">✏️ エディタで開く</button><button class="rm danger">✕</button>';
+    '<button class="pl act" aria-label="'+name+'を再生">▶</button><button class="wv">WAVで保存</button><button class="m3">MP3で保存</button>'+
+    '<button class="op ghost">エディタで開く</button><button class="rm danger" aria-label="'+name+'を消す">✕</button>';
   $('stemList').appendChild(div);
   $('stemsSec').style.display = 'block';
   // ミニ波形
   const cv = div.querySelector('canvas');
   const g = cv.getContext('2d');
   cv.width = 320; cv.height = 60;
-  g.fillStyle = '#10182a'; g.fillRect(0,0,320,60);
+  g.fillStyle = '#1a1d24'; g.fillRect(0,0,320,60);
   g.fillStyle = '#7ee0a3';
   const x = chs[0], spc = x.length/320;
   for(let px=0;px<320;px++){
@@ -1712,6 +1844,7 @@ function loadLame(){
   if(window.lamejs) return Promise.resolve();
   if(lamejsReady) return lamejsReady;
   const urls = [
+    'assets/lame.min.js',   // 同梱(オフライン用)。無いときだけCDNへ
     'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js',
     'https://unpkg.com/lamejs@1.2.1/lame.min.js',
     'https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.0/lame.min.js',
@@ -1728,7 +1861,7 @@ function loadLame(){
       }catch(e){}
     }
     lamejsReady = null;
-    throw 'MP3エンコーダを読み込めませんでした(ネット接続が必要です)。WAVで書き出してください';
+    throw 'MP3エンコーダ(assets/lame.min.js)を読み込めませんでした。index.html と assets フォルダを同じ場所に置くか、WAVで書き出してください';
   })();
   return lamejsReady;
 }
