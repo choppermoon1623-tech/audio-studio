@@ -233,7 +233,6 @@ footer .ftLink{color:var(--brand-ink); display:inline-block; line-height:24px; p
 @media (max-width:1100px){
   #undoBtn .lbl, #redoBtn .lbl, header .grpLabel{display:none;}
   header .recOn .recWord{display:none;}
-  #recBtn.recWait .lbl{display:none;} /* 許可待ちは知らせで伝え、ボタンの幅は変えない */
 }
 @media (max-width:820px){
   #openBtn .lbl, #recBtn .lbl{display:none;}
@@ -265,6 +264,8 @@ footer .ftLink{color:var(--brand-ink); display:inline-block; line-height:24px; p
   header .recOn .recWord{display:none;}
 }
 @media (max-width:360px){ /* 320〜360pxの古い機種でもヘッダーを画面に収める */
+  #redoBtn:disabled{display:none;}
+  header:has(#redoBtn:disabled), header:has(#redoBtn:disabled) .grp{gap:var(--s2);}
   header .brand{display:none;}
   header, header .grp{gap:2px;}
   header button{padding:0 6px;}
@@ -1189,7 +1190,7 @@ async function runOp(label, fn){
   }catch(e){
     if(e==='cancel') toast('キャンセルしました');
     else if(e==='MONO') toast('⚠️ この機能はステレオ音源専用です(この音源はモノラルです)');
-    else { console.error(e); toast('⚠ うまく処理できませんでした（'+e+'）。音源は変えていません'); }
+    else { console.error(e); toast(typeof e === 'string' ? '⚠ '+e : '⚠ うまく処理できませんでした。音源は変えていません。もう一度ためして、だめならページを読み込み直してください'); }
   }
   hideOverlay();
 }
@@ -1404,12 +1405,14 @@ $('recBtn').onclick = async ()=>{
   }
   if(busy || recStarting) return;
   if(!confirmDiscard('録音を始める')) return;
+  stopPlayback(); stopPreview(); stopStem(); // スピーカーの音がマイクに入らないように
   recStarting = true; pendingTab = null;
   setRecLock(true); /* 文字は変えない(ボタンの幅を保つ)。待っていることは知らせと読み上げ名で伝える */ $('recBtn').disabled = true;
   $('recBtn').classList.add('recWait'); $('recBtn').setAttribute('aria-label', 'マイクの許可を待っています');
   toast('マイクの許可を待っています…（ブラウザの「許可」を押してください）', 8000);
+  let stream = null;
   try{
-    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    stream = await navigator.mediaDevices.getUserMedia({audio:true});
     recStarting = false; $('recBtn').disabled = false; $('recBtn').classList.remove('recWait');
     const rec = new MediaRecorder(stream);
     const chunks = [];
@@ -1448,7 +1451,11 @@ $('recBtn').onclick = async ()=>{
     $('recBtn').querySelector('use').setAttribute('href', '#i-stop'); // 録音中は止める印
     $('recBtn').classList.add('recOn'); setRecLock(true);
     toast('録音中… ■ のボタンで止まります（ボタンの下の帯が音の大きさ。赤くなったら大きすぎ）');
-  }catch(e){ recStarting = false; $('recBtn').disabled = false; $('recBtn').classList.remove('recWait'); $('recBtn').setAttribute('aria-label', 'マイクで録音する'); setRecLock(false); $('recLabel').textContent = '録音'; toast('⚠ マイクを使えませんでした。ブラウザのアドレス欄の左にあるマイクの許可を確かめてください'); }
+  }catch(e){ recStarting = false; $('recBtn').disabled = false; $('recBtn').classList.remove('recWait'); $('recBtn').setAttribute('aria-label', 'マイクで録音する'); setRecLock(false); $('recLabel').textContent = '録音';
+    if(stream) stream.getTracks().forEach(t=>t.stop());
+    if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')) toast('⚠ マイクを使えませんでした。ブラウザのアドレス欄の左にあるマイクの許可を確かめてください');
+    else if(e && e.name==='NotFoundError') toast('⚠ マイクが見つかりませんでした。マイクがつながっているか確かめてください');
+    else toast('⚠ このブラウザでは録音を始められませんでした。Chrome か Edge の新しい版でためしてください'); }
 };
 
 // ── 波形描画 ──
@@ -1867,7 +1874,8 @@ $('revBtn').onclick = ()=> applyRange('逆再生化しています…', async s=
 $('expSelBtn').onclick = ()=>{
   if(!doc || !sel){ toast('先に範囲を選択してください'); return; }
   const {a,b} = rangeSamples();
-  downloadWav(doc.chs.map(x=>x.slice(a,b)), doc.sr, baseName()+'_選択範囲');
+  const out = chsForExport(doc.chs.map(x=>x.slice(a,b))); if(!out) return;
+  downloadWav(out, doc.sr, baseName()+'_選択範囲');
 };
 
 // ── 🤫 無音カット ──
@@ -1933,7 +1941,7 @@ $('silAutoBtn').onclick = ()=>{
   $('silTh').value = th; $('silThV').textContent = th+'dB';
   detectSil();
   const avg = silRegions && silRegions.length ? (silRegions.reduce((s,r)=>s+(r.b-r.a),0)/silRegions.length)/doc.sr : 0;
-  if(recommendSilTh.lowDb > -45 && avg > 4) toast('「無音とみなす大きさ」を'+th+'dBにしました。音楽では静かな部分まで無音あつかいになることがあります。オレンジの印を確かめてからカットしてください', 8000);
+  if(recommendSilTh.lowDb > -45 && (avg > 4 || silRegions.length && Math.max(...silRegions.map(r=>r.b-r.a))/doc.sr > 2.5)) toast('「無音とみなす大きさ」を'+th+'dBにしました。静かな部分まで無音あつかいになっているかもしれません。オレンジの印を確かめてからカットしてください', 8000);
   else toast('この音源に合わせて「無音とみなす大きさ」を'+th+'dBにしました');
 };
 $('silCutBtn').onclick = ()=>{
@@ -2185,8 +2193,8 @@ function addStem(name, chs, sr){
     stemPlay = {src, id, btn: plBtn};
     plBtn.innerHTML = '<svg class="ico"><use href="#i-stop"/></svg>';
   };
-  div.querySelector('.wv').onclick = ()=> downloadWav(chs, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,''));
-  div.querySelector('.m3').onclick = ()=> downloadMp3(chs, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,''));
+  div.querySelector('.wv').onclick = ()=>{ const o = chsForExport(chs); if(o) downloadWav(o, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,'')); };
+  div.querySelector('.m3').onclick = ()=>{ const o = chsForExport(chs); if(o) downloadMp3(o, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,'')); };
   div.querySelector('.op').onclick = ()=>{
     if(!doc || busy) return;
     stopPlayback(); stopStem();
@@ -2227,7 +2235,7 @@ function downloadBlob(blob, filename){
 function downloadWav(chs, sr, name){
   downloadBlob(new Blob([encodeWavBuffer(chs, sr)], {type:'audio/wav'}), name+'.wav');
   if(doc && chs===doc.chs) doc.savedChs = chs;
-  toast('💾 WAVを書き出しました');
+  toast('💾 WAVを書き出しました'+(exportLowered ? LOWERED : '')); exportLowered = false;
 }
 let lamejsReady = null;
 function loadLame(){
@@ -2265,7 +2273,7 @@ async function downloadMp3(chs, sr, name){
     if(!OKR.includes(sr)){
       const to = OKR.find(r=>r>=sr) || 48000, up = to > sr, sr0 = sr;
       chs = resampleCubic(chs, sr/to); sr = to;
-      if(up){ const c = biquadCoef('lowpass', to, sr0*0.45, 0.7071); for(const x of chs){ biquadProcess(x, c); biquadProcess(x, c); } } // 補間で出た鏡像を消す
+      if(up){ const c1 = biquadCoef('lowpass', to, sr0*0.48, 0.5412), c2 = biquadCoef('lowpass', to, sr0*0.48, 1.3066); for(const x of chs){ biquadProcess(x, c1); biquadProcess(x, c2); } } // 補間で出た鏡像を消す(4次バターワース)
     }
     const kbps = sr >= 32000 ? 192 : (sr >= 16000 ? 128 : 64); // 低いレートで使える上限に合わせる
     const enc = new lamejs.Mp3Encoder(chs.length, sr, kbps);
@@ -2289,28 +2297,35 @@ async function downloadMp3(chs, sr, name){
     downloadBlob(new Blob(parts, {type:'audio/mpeg'}), name+'.mp3');
     if(doc && orig===doc.chs) doc.savedChs = orig;
     lastExportOk = true;
-    toast('💾 MP3を書き出しました（'+kbps+'kbps）');
+    toast('💾 MP3を書き出しました（'+kbps+'kbps）'+(exportLowered ? LOWERED : '')); exportLowered = false;
   });
 }
 // 最大をこえている所があれば、書き出す前に聞く。null＝やめる
-function chsForExport(){
-  const pk = peakOf(doc.chs);
-  if(pk <= 1.0001) return doc.chs;
+// 最大をこえている所があれば、書き出す前に聞く。戻り値: 書き出す音(下げたときは exportLowered=true)・null＝やめる
+let exportLowered = false;
+function chsForExport(chs){
+  chs = chs || doc.chs; exportLowered = false;
+  const pk = peakOf(chs);
+  if(pk <= 1.0001) return chs;
   const db = (20*Math.log10(pk)).toFixed(1);
-  if(confirm('音が最大をこえている所があります（+'+db+'dB）。このまま書き出すと、その所で音が割れます。\n\nOK：音量を下げて書き出す（おすすめ）\nキャンセル：そのまま書き出す')){
-    return applyGain(doc.chs, 0.989/pk);
+  if(confirm('音が最大をこえている所があります（+'+db+'dB）。このまま書き出すと、その所で音が割れます。\n\nOK：音量を下げて書き出す（おすすめ）\nキャンセル：ほかの選び方へ')){
+    exportLowered = true;
+    return applyGain(chs, 0.989/pk);
   }
-  return doc.chs;
+  if(confirm('割れたまま書き出しますか？\n\nOK：そのまま書き出す\nキャンセル：書き出しをやめる')) return chs;
+  toast('書き出しをやめました');
+  return null;
 }
+const LOWERED = '（割れないよう音量を下げました）';
 $('expWavBtn').onclick = ()=>{
   if(!doc) return;
-  const src = doc.chs, out = chsForExport();
+  const src = doc.chs, out = chsForExport(); if(!out) return;
   downloadWav(out, doc.sr, baseName()+'_編集済み');
   if(out !== src) doc.savedChs = src;
 };
 $('expMp3Btn').onclick = async ()=>{
   if(!doc) return;
-  const src = doc.chs, out = chsForExport();
+  const src = doc.chs, out = chsForExport(); if(!out) return;
   await downloadMp3(out, doc.sr, baseName()+'_編集済み');
   if(out !== src && doc.chs === src && lastExportOk) doc.savedChs = src;
 };
@@ -2318,7 +2333,7 @@ $('expMp3Btn').onclick = async ()=>{
 // ── キーボード ──
 document.addEventListener('keydown', e=>{
   if(busy){ if(e.target!==$('cancelBtn') && (e.code==='Space' || e.key==='Enter')) e.preventDefault(); return; }
-  if(recState) return;
+  if(recState || recStarting) return;
   if(!doc) return;
   const tag = (e.target.tagName||'').toLowerCase();
   const typ = (e.target.type||'').toLowerCase();
