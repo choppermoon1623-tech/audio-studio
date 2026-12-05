@@ -70,7 +70,12 @@ button.ghost{background:transparent;}
 button.ghost:hover{background:var(--card);}
 button.tglOn{background:var(--accent-bg); border-color:var(--accent-text); color:var(--ink); font-weight:700;}
 button.recOn{background-color:var(--ng-bg); border-color:var(--ng); color:var(--ng); font-weight:700;
-  background-image:linear-gradient(var(--ok),var(--ok)); background-size:var(--lvl,0%) 4px; background-position:left bottom; background-repeat:no-repeat;} /* 下の帯＝いまの音の大きさ */
+  background-image:linear-gradient(var(--ok),var(--ok)); background-size:var(--lvl,0%) 6px; background-position:left bottom; background-repeat:no-repeat;} /* 下の帯＝いまの音の大きさ */
+.tooLoud{color:var(--ng); font-weight:700;}
+@media (max-width:700px){ /* せまい画面: マイクの印を消し、「大きすぎ」は ⚠ だけ */
+  #recBtn.recOn .ico{display:none;}
+  .tooLoud{font-size:0;} .tooLoud::before{content:'⚠'; font-size:var(--fs-xs);}
+}
 button.recOn.clip{background-image:linear-gradient(var(--ng),var(--ng));}
 
 /* ── 入力欄 ── */
@@ -231,7 +236,7 @@ footer .ftLink{color:var(--brand-ink); display:inline-block; line-height:24px; p
 }
 @media (max-width:820px){
   #openBtn .lbl, #recBtn .lbl{display:none;}
-  header .recOn .lbl{display:inline; white-space:nowrap;}
+  #recBtn.recOn .lbl, #recBtn.recWait .lbl{display:inline; white-space:nowrap;}
 }
 @media (max-width:700px){
   header{position:static; flex-wrap:nowrap; gap:var(--s1); padding:var(--s2);}
@@ -251,7 +256,7 @@ footer .ftLink{color:var(--brand-ink); display:inline-block; line-height:24px; p
   .panel input[type=range]{width:100%;}
   #overlayBox{padding:var(--s5) var(--s4);}
   #toast.isErr{top:auto; bottom:var(--s4);} /* スマホは再生の帯を覆わないよう下に */
-  header .recOn .lbl{display:inline; white-space:nowrap;}
+  #recBtn.recOn .lbl, #recBtn.recWait .lbl{display:inline; white-space:nowrap;}
   header .recOn .recWord{display:none;}
 }
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
@@ -746,6 +751,11 @@ function cutRegions(chs, regions){
 
 // ── biquadフィルタ(RBJ) ──
 function biquadCoef(type, sr, f0, Q, dbGain){
+  const ny = sr/2;
+  // 低いレートの音源では、ねらう周波数が「レートの半分」をこえることがある(16kHzの音源に9kHzの棚など)。
+  // その帯域は音源にないので、上の棚・山・ローパスは何もしない。ほかは届く範囲に寄せる
+  if(f0 >= ny*0.95 && (type==='highshelf' || type==='peaking' || type==='lowpass')) return {b0:1, b1:0, b2:0, a1:0, a2:0};
+  f0 = Math.min(f0, ny*0.9);
   const A = Math.pow(10, (dbGain||0)/40);
   const w0 = 2*Math.PI*f0/sr, cw = Math.cos(w0), sw = Math.sin(w0);
   const al = sw/(2*Q);
@@ -856,8 +866,8 @@ async function spectralProcess(chs, fftSize, hop, numOut, gainFn, prog){
   prog = prog || NOPROG;
   const bins = fftSize/2+1;
   const win = hannWin(fftSize);
-  const inLen = chs[0].length;
-  const frames = Math.max(1, Math.ceil((inLen)/hop));
+  const inLen = chs[0].length, pre = fftSize - hop; // 先頭も窓が重なりきるよう、前に余白をとる
+  const frames = Math.max(1, Math.ceil((inLen+pre)/hop));
   const outs = [];
   for(let o=0;o<numOut;o++) outs.push(chs.map(()=>new Float32Array(inLen)));
   const wsum = new Float32Array(inLen);
@@ -868,9 +878,9 @@ async function spectralProcess(chs, fftSize, hop, numOut, gainFn, prog){
   for(let c=0;c<chs.length;c++){
     const x = chs[c];
     for(let f=0;f<frames;f++){
-      const ofs = f*hop;
+      const ofs = f*hop - pre;
       for(let i=0;i<fftSize;i++){
-        const v = (ofs+i<inLen) ? x[ofs+i] : 0;
+        const k = ofs+i, v = (k>=0 && k<inLen) ? x[k] : 0;
         re[i] = v*win[i]; im[i] = 0;
       }
       fft(re, im, false);
@@ -884,10 +894,10 @@ async function spectralProcess(chs, fftSize, hop, numOut, gainFn, prog){
         }
         fft(R, I, true);
         const dst = outs[o][c];
-        for(let i=0;i<fftSize && ofs+i<inLen;i++) dst[ofs+i] += R[i]*win[i];
+        for(let i=Math.max(0,-ofs);i<fftSize && ofs+i<inLen;i++) dst[ofs+i] += R[i]*win[i];
       }
       if(c===0){
-        for(let i=0;i<fftSize && ofs+i<inLen;i++) wsum[ofs+i] += win[i]*win[i];
+        for(let i=Math.max(0,-ofs);i<fftSize && ofs+i<inLen;i++) wsum[ofs+i] += win[i]*win[i];
       }
       if((f&31)===0) await prog((c*frames+f)/(chs.length*frames));
     }
@@ -898,17 +908,18 @@ async function spectralProcess(chs, fftSize, hop, numOut, gainFn, prog){
 }
 
 // モノラルミックスの振幅スペクトログラム(frames×bins)
-async function magSpectrogram(mono, fftSize, hop, prog){
+async function magSpectrogram(mono, fftSize, hop, prog, padStart){
   prog = prog || NOPROG;
   const bins = fftSize/2+1;
   const win = hannWin(fftSize);
-  const frames = Math.max(1, Math.ceil(mono.length/hop));
+  const pre = padStart ? fftSize - hop : 0; // spectralProcess と同じ区切りにするとき
+  const frames = Math.max(1, Math.ceil((mono.length+pre)/hop));
   const mag = new Float32Array(frames*bins);
   const re = new Float32Array(fftSize), im = new Float32Array(fftSize);
   for(let f=0;f<frames;f++){
-    const ofs = f*hop;
+    const ofs = f*hop - pre;
     for(let i=0;i<fftSize;i++){
-      const v = (ofs+i<mono.length) ? mono[ofs+i] : 0;
+      const k = ofs+i, v = (k>=0 && k<mono.length) ? mono[k] : 0;
       re[i]=v*win[i]; im[i]=0;
     }
     fft(re,im,false);
@@ -971,7 +982,7 @@ async function hpssSeparate(chs, sr, mode, prog){
   const fftSize = 2048, hop = 512;
   const p = mode==='soft' ? 1 : (mode==='hard' ? 2 : 4);
   const mono = mixMono(chs);
-  const {mag, frames, bins} = await magSpectrogram(mono, fftSize, hop, async f=>prog(f*0.25));
+  const {mag, frames, bins} = await magSpectrogram(mono, fftSize, hop, async f=>prog(f*0.25), true);
   const maskH = await hpssMasks(mag, frames, bins, 13, 13, p, async f=>prog(0.25+f*0.35));
   const outs = await spectralProcess(chs, fftSize, hop, 2, (c, f, g)=>{
     const row = Math.min(f, frames-1)*bins;
@@ -1120,7 +1131,7 @@ function toast(msg, ms){
     t.appendChild(x);
   }
   t.style.display = 'block';
-  if(!isErr) t._tm = setTimeout(()=>t.style.display='none', ms||3200);
+  t._tm = setTimeout(()=>t.style.display='none', isErr ? Math.max(ms||0, 12000) : (ms||3200));
 }
 
 // ── 進捗オーバーレイ ──
@@ -1241,7 +1252,7 @@ function confirmDiscard(what){
   return confirm('いま編集している「'+doc.name+'」は、まだ書き出していない変更があります。\n'+what+'と、いまの音源と「元に戻す」の記録は消えます。\n\n続けますか？(先に書き出す場合は「キャンセル」)');
 }
 // ファイルの頭から元のサンプルレートを読む(WAV・MP3・FLAC・OGG・M4A)。わからなければ null
-function sniffRate(ab){
+function sniffRate(ab, name){
   const u = new Uint8Array(ab, 0, Math.min(ab.byteLength, 4*1048576)), dv = new DataView(u.buffer, 0, u.length);
   const str = (o,n)=> String.fromCharCode(...u.subarray(o,o+n));
   const ok = r => (r>=8000 && r<=192000) ? r : null;
@@ -1257,18 +1268,46 @@ function sniffRate(ab){
     if(str(4,4)==='ftyp'){ // M4A/MP4: 'mp4a' の箱の中の sampleRate(16.16固定小数)
       const all = new Uint8Array(ab);
       for(let k=8; k<all.length-32; k++){
-        if(all[k]===0x6D && all[k+1]===0x70 && all[k+2]===0x34 && all[k+3]===0x61){ return ok((all[k+28]<<8)|all[k+29]); }
+        if(all[k]===0x6D && all[k+1]===0x70 && all[k+2]===0x34 && all[k+3]===0x61){
+          const r = (all[k+28]<<8)|all[k+29];
+          return r >= 32000 ? ok(r) : null; // HE-AAC は半分のレートが書かれていることがあるので、低い値は信じない
+        }
       }
+      return null;
+    }
+    if(u[0]===0x1A && u[1]===0x45 && u[2]===0xDF && u[3]===0xA3){ // WebM(録音など)
+      for(let k=0; k<Math.min(u.length-8, 65536); k++) if(u[k]===0x4F && str(k,8)==='OpusHead') return 48000;
       return null;
     }
     let o = 0;
     if(str(0,3)==='ID3') o = 10 + ((u[6]&127)<<21|(u[7]&127)<<14|(u[8]&127)<<7|(u[9]&127));
-    for(let k=o; k<Math.min(u.length-4, o+65536); k++){
-      if(u[k]===0xFF && (u[k+1]&0xE0)===0xE0){
-        const ver=(u[k+1]>>3)&3, lay=(u[k+1]>>1)&3, si=(u[k+2]>>2)&3, bi=u[k+2]>>4;
-        if(ver===1 || lay===0 || si===3 || bi===0 || bi===15) continue;
-        const T = {3:[44100,48000,32000], 2:[22050,24000,16000], 0:[11025,12000,8000]};
-        return ok(T[ver][si]);
+    // AAC(ADTS): フレームの長さどおりに3つ続くのを確かめる。HE-AACは半分のレートが書かれるので低い値は信じない
+    {
+      const SF = [96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
+      const adts = k => (k+7 <= u.length && u[k]===0xFF && (u[k+1]&0xF6)===0xF0) ? {r: SF[(u[k+2]>>2)&15], len: ((u[k+3]&3)<<11)|(u[k+4]<<3)|(u[k+5]>>5)} : null;
+      for(let k=o; k<Math.min(u.length-7, o+8192); k++){
+        const a = adts(k); if(!a || !a.r || a.len < 7) continue;
+        const b = adts(k+a.len); if(!b || b.r!==a.r || b.len < 7) continue;
+        const c = adts(k+a.len+b.len); if(!c || c.r!==a.r) continue;
+        return a.r >= 32000 ? ok(a.r) : null;
+      }
+    }
+    // MP3(Layer III): フレームの頭が長さどおりに3つ続くときだけ信じる(でたらめな並びで当たらないように)
+    {
+      const T = {3:[44100,48000,32000], 2:[22050,24000,16000], 0:[11025,12000,8000]};
+      const BR1 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320], BR2 = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+      const hdr = k => {
+        if(k+4 > u.length || u[k]!==0xFF || (u[k+1]&0xE0)!==0xE0) return null;
+        const ver=(u[k+1]>>3)&3, lay=(u[k+1]>>1)&3, si=(u[k+2]>>2)&3, bi=u[k+2]>>4, pad=(u[k+2]>>1)&1;
+        if(ver===1 || lay!==1 || si===3 || bi===0 || bi===15) return null; // Layer III だけ
+        const r = T[ver][si], br = (ver===3 ? BR1 : BR2)[bi];
+        return {r, len: Math.floor((ver===3 ? 144 : 72)*br*1000/r) + pad};
+      };
+      for(let k=o; k<Math.min(u.length-4, o+65536); k++){
+        const h = hdr(k); if(!h) continue;
+        const h2 = hdr(k + h.len); if(!h2 || h2.r !== h.r) continue;
+        const h3 = hdr(k + h.len + h2.len);
+        if(h3 && h3.r === h.r) return ok(h.r);
       }
     }
   }catch(e){}
@@ -1278,7 +1317,7 @@ async function loadArrayBuffer(ab, name, opts){
   opts = opts || {};
   if(!opts.inOverlay){ showOverlay('読み込んでいます…'); try{ return await loadArrayBuffer(ab, name, Object.assign({}, opts, {inOverlay:true})); } finally { hideOverlay(); } }
   let buf;
-  const rate = sniffRate(ab);
+  const rate = sniffRate(ab, name);
   try{
     // 元のレートのまま展開する(44.1kHzの曲を48kHzに変えて書き出さない)。だめなら再生用のレートで
     if(rate && rate !== audioCtx.sampleRate){
@@ -1332,7 +1371,7 @@ document.addEventListener('dragover', e=>{ e.preventDefault(); if(!busy) $('drop
 document.addEventListener('dragleave', ()=> $('dropBig').classList.remove('drag'));
 document.addEventListener('drop', e=>{
   e.preventDefault(); $('dropBig').classList.remove('drag');
-  if(busy || recState) return;
+  if(busy || recState || recStarting) return;
   pendingTab = null;
   const f = e.dataTransfer.files && e.dataTransfer.files[0];
   if(f) loadFile(f);
@@ -1354,9 +1393,11 @@ $('recBtn').onclick = async ()=>{
   if(!confirmDiscard('録音を始める')) return;
   recStarting = true; pendingTab = null;
   setRecLock(true); $('recLabel').textContent = '許可を待っています…'; $('recBtn').disabled = true;
+  $('recBtn').classList.add('recWait'); $('recBtn').setAttribute('aria-label', 'マイクの許可を待っています');
+  toast('マイクの許可を待っています…（ブラウザの「許可」を押してください）', 8000);
   try{
     const stream = await navigator.mediaDevices.getUserMedia({audio:true});
-    recStarting = false; $('recBtn').disabled = false;
+    recStarting = false; $('recBtn').disabled = false; $('recBtn').classList.remove('recWait');
     const rec = new MediaRecorder(stream);
     const chunks = [];
     rec.ondataavailable = e => chunks.push(e.data);
@@ -1364,6 +1405,7 @@ $('recBtn').onclick = async ()=>{
       stream.getTracks().forEach(t=>t.stop());
       clearInterval(recState && recState.tm); clearInterval(recState && recState.lv);
       $('recBtn').style.removeProperty('--lvl'); $('recBtn').classList.remove('clip');
+      if(meter) meter.forEach(n=>{ try{ n.disconnect(); }catch(e){} });
       recState = null; setRecLock(false);
       $('recLabel').textContent = '録音';
       $('recBtn').classList.remove('recOn'); $('recBtn').setAttribute('aria-label', 'マイクで録音する');
@@ -1372,21 +1414,23 @@ $('recBtn').onclick = async ()=>{
     };
     rec.start();
     const t0 = performance.now();
-    let an = null, abuf = null;
-    try{ an = audioCtx.createAnalyser(); an.fftSize = 2048; audioCtx.createMediaStreamSource(stream).connect(an); { const z = audioCtx.createGain(); z.gain.value = 0; an.connect(z); z.connect(audioCtx.destination); } /* 鳴らさずに処理だけ回す */ abuf = new Float32Array(an.fftSize); audioCtx.resume(); }catch(e){ an = null; }
+    let an = null, abuf = null, lastClip = -1e9, meter = null;
+    try{ an = audioCtx.createAnalyser(); an.fftSize = 2048; const msrc = audioCtx.createMediaStreamSource(stream); msrc.connect(an); { const z = audioCtx.createGain(); z.gain.value = 0; an.connect(z); z.connect(audioCtx.destination); meter = [msrc, an, z]; } /* 鳴らさずに処理だけ回す */ abuf = new Float32Array(an.fftSize); audioCtx.resume(); }catch(e){ an = null; }
     const level = ()=>{ // 0〜100%(-60〜0dB)。大きすぎたら赤
       if(!an) return;
       an.getFloatTimeDomainData(abuf); let pk = 0; for(const v of abuf){ const a = Math.abs(v); if(a>pk) pk = a; }
       const db = pk>0 ? 20*Math.log10(pk) : -60;
       $('recBtn').style.setProperty('--lvl', Math.max(0, Math.min(100, (db+60)/60*100)).toFixed(0)+'%');
-      $('recBtn').classList.toggle('clip', pk > 0.98);
+      const clip = pk > 0.98;
+      if(clip) lastClip = performance.now();
+      $('recBtn').classList.toggle('clip', clip);
     };
-    const recShow = ()=>{ $('recLabel').innerHTML = '<span class="recWord">録音を止める </span><span class="num">'+fmtTime((performance.now()-t0)/1000).replace(/\.\d+$/,'')+'</span>'; };
+    const recShow = ()=>{ $('recLabel').innerHTML = '<span class="recWord">録音を止める </span><span class="num">'+fmtTime((performance.now()-t0)/1000).replace(/\.\d+$/,'')+'</span>'+(performance.now()-lastClip < 1500 ? '<span class="tooLoud" role="img" aria-label="音が大きすぎます"> 大きすぎ</span>' : ''); };
     recState = {rec, tm: setInterval(recShow, 250), lv: setInterval(level, 60)};
     recShow(); $('recBtn').setAttribute('aria-label', '録音を止める');
     $('recBtn').classList.add('recOn'); setRecLock(true);
     toast('録音中… もう一度押すと止まります（ボタンの下の帯が音の大きさ。赤くなったら大きすぎ）');
-  }catch(e){ recStarting = false; $('recBtn').disabled = false; setRecLock(false); $('recLabel').textContent = '録音'; toast('⚠ マイクを使えませんでした。ブラウザのアドレス欄の左にあるマイクの許可を確かめてください'); }
+  }catch(e){ recStarting = false; $('recBtn').disabled = false; $('recBtn').classList.remove('recWait'); $('recBtn').setAttribute('aria-label', 'マイクで録音する'); setRecLock(false); $('recLabel').textContent = '録音'; toast('⚠ マイクを使えませんでした。ブラウザのアドレス欄の左にあるマイクの許可を確かめてください'); }
 };
 
 // ── 波形描画 ──
@@ -1510,8 +1554,9 @@ $('wave').addEventListener('pointerdown', e=>{
   if(!doc) return;
   $('wave').setPointerCapture(e.pointerId);
   const edge = nearEdge(e);
-  if(edge){ // 端をつまんだ: 反対の端を止めて動かす
-    dragInfo = {t0: edge==='a' ? sel.b : sel.a, x0: e.clientX, moved: true};
+  if(edge){ // 端をつまんだ: 反対の端を止めて動かす。つかんだ所と端の差は保つ(端が指へ飛ばない)
+    const et = edge==='a' ? sel.a : sel.b;
+    dragInfo = {t0: edge==='a' ? sel.b : sel.a, x0: e.clientX, moved: false, edge: true, dt: et - xToTime(e.clientX)};
     return;
   }
   const t = clampN(xToTime(e.clientX), 0, dur());
@@ -1521,18 +1566,19 @@ $('wave').addEventListener('pointermove', e=>{
   if(!dragInfo){ $('wave').style.cursor = nearEdge(e) ? 'ew-resize' : 'text'; return; }
   if(Math.abs(e.clientX-dragInfo.x0) > 4) dragInfo.moved = true;
   if(dragInfo.moved){
-    const t = clampN(xToTime(e.clientX), 0, dur());
+    const t = clampN(xToTime(e.clientX) + (dragInfo.dt||0), 0, dur());
     sel = {a: Math.min(dragInfo.t0, t), b: Math.max(dragInfo.t0, t)};
     updateUiState(); drawAll();
   }
 });
 $('wave').addEventListener('pointerup', e=>{
   if(!dragInfo) return;
-  if(!dragInfo.moved){
+  if(!dragInfo.moved){ // 動かさずに離した＝ふつうのクリック(端の近くでも)
     sel = null;
     cursor = clampN(xToTime(e.clientX), 0, dur());
     if(playState) seekTo(cursor);
   }
+  if(sel && sel.b - sel.a < 0.01) sel = null; // 長さ0の範囲は残さない
   dragInfo = null;
   updateUiState(); drawAll();
 });
@@ -1727,8 +1773,9 @@ async function applyRange(label, fn, opts){
     }
     if(opts.minSec && (b-a) < opts.minSec*doc.sr){ toast('⚠ 範囲が短すぎます。'+opts.minSec+'秒より長い範囲を選んでください'); return; }
     const slice = doc.chs.map(x=>x.slice(a,b));
-    let out = await fn(slice, mkProg());
+    let out = await fn(slice, mkProg(), {preview});
     const pkIn = peakOf(slice), pk = peakOf(out);
+    if(!isFinite(pk)){ toast('⚠ この音源（'+doc.sr+'Hz）ではこの加工がうまく計算できませんでした。音源は変えていません'); return; }
     const raised = pk > 1.0001 && pk > pkIn*1.01;   // この加工で最大をこえた(元から割れている音源では聞かない)
     if(preview){
       const lim = Math.floor(PREVIEW_SEC*doc.sr);  // 出力が6秒を超えたら(ゆっくりにしたとき)切る
@@ -1865,7 +1912,9 @@ $('silAutoBtn').onclick = ()=>{
   if(th == null){ toast('この音源には、はっきりした「間」が見つかりませんでした。設定は変えていません（音楽や、間のない朗読では無音カットは向きません）', 6000); return; }
   $('silTh').value = th; $('silThV').textContent = th+'dB';
   detectSil();
-  toast('この音源に合わせて「無音とみなす大きさ」を'+th+'dBにしました');
+  const tot = (silRegions||[]).reduce((s,r)=>s+(r.b-r.a),0) / doc.chs[0].length;
+  if(th > -45 && tot > 0.25) toast('「無音とみなす大きさ」を'+th+'dBにしました。音楽では静かな部分まで無音あつかいになることがあります。オレンジの印を確かめてからカットしてください', 8000);
+  else toast('この音源に合わせて「無音とみなす大きさ」を'+th+'dBにしました');
 };
 $('silCutBtn').onclick = ()=>{
   if(!doc || !silRegions || !silRegions.length) return;
@@ -1940,12 +1989,12 @@ $('noiseLearnBtn').onclick = ()=> runOp('ノイズを学習しています…', 
   toast('ノイズを学習しました。「② ノイズを除去する」で除去します');
 });
 let autoProf = null; // {chs, prof} 自動推定したノイズ(音源が変わったら作り直す)
-$('noiseApplyBtn').onclick = ()=> applyRange('ノイズを除去しています…', async (s,p)=>{
+$('noiseApplyBtn').onclick = ()=> applyRange('ノイズを除去しています…', async (s,p,o)=>{
   let prof = noiseProf, prog = p;
   if(!prof){
     if(!autoProf || autoProf.chs !== doc.chs){
       autoProf = {chs: doc.chs, prof: await noiseProfileFrom(doc.chs, 2048, 512, null, null, mkProg(0, 0.5, 'ノイズの大きさを調べています…'))};
-      prog = mkProg(0.5, 0.5, $('progLabel').textContent.startsWith('試聴') ? '試聴用にノイズを除去しています…' : 'ノイズを除去しています…');
+      prog = mkProg(0.5, 0.5, (o && o.preview) ? '試聴用にノイズを除去しています…' : 'ノイズを除去しています…');
     }
     prof = autoProf.prof;
   }
@@ -2188,8 +2237,10 @@ async function downloadMp3(chs, sr, name){
   await runOp('MP3に変換しています…', async ()=>{
     await loadLame();
     const prog = mkProg();
-    if(sr > 48000){ chs = resampleCubic(chs, sr/48000); sr = 48000; } // MP3は48kHzまで
-    const enc = new lamejs.Mp3Encoder(chs.length, sr, 192);
+    const OKR = [8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000]; // MP3で使えるレート
+    if(!OKR.includes(sr)){ const to = OKR.find(r=>r>=sr) || 48000; chs = resampleCubic(chs, sr/to); sr = to; }
+    const kbps = sr >= 32000 ? 192 : (sr >= 16000 ? 128 : 64); // 低いレートで使える上限に合わせる
+    const enc = new lamejs.Mp3Encoder(chs.length, sr, kbps);
     const n = chs[0].length, block = 1152*32;
     const li = new Int16Array(block), ri = new Int16Array(block);
     const parts = [];
@@ -2209,7 +2260,7 @@ async function downloadMp3(chs, sr, name){
     if(fin.length) parts.push(new Uint8Array(fin));
     downloadBlob(new Blob(parts, {type:'audio/mpeg'}), name+'.mp3');
     if(doc && orig===doc.chs) doc.savedChs = orig;
-    toast('💾 MP3を書き出しました(192kbps)');
+    toast('💾 MP3を書き出しました（'+kbps+'kbps）');
   });
 }
 $('expWavBtn').onclick = ()=>{ if(doc) downloadWav(doc.chs, doc.sr, baseName()+'_編集済み'); };
