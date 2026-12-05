@@ -174,6 +174,7 @@ kbd{font-family:var(--f-mono); font-size:var(--fs-xs); border:1px solid var(--li
   display:none; align-items:center; justify-content:center; padding:var(--s4);
 }
 #overlay.on{display:flex;}
+#overlayBox:focus{outline:none;}
 #overlayBox{background:var(--card); border:1px solid var(--line2); border-radius:var(--r);
   padding:var(--s5) var(--s6); text-align:center; width:min(440px,100%); box-shadow:var(--shadow-up);}
 #progLabel{margin-bottom:var(--s3); font-size:var(--fs);}
@@ -232,7 +233,7 @@ footer .ftLink{color:#d6e6ec; display:inline-block; min-height:24px; line-height
   <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></symbol>
 </svg>
 
-<header>
+<header id="hdr">
   <span class="brand"><svg class="ico"><use href="#i-wave"/></svg><h1>オーディオスタジオ</h1></span>
   <span id="fileName"></span>
   <span class="spacer"></span>
@@ -451,7 +452,7 @@ footer .ftLink{color:#d6e6ec; display:inline-block; min-height:24px; line-height
 </div>
 
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="progLabel">
-  <div id="overlayBox">
+  <div id="overlayBox" tabindex="-1">
     <div id="progLabel" aria-live="polite">処理中…</div>
     <div id="progOuter"><div id="progInner"></div></div>
     <button id="cancelBtn" class="danger">キャンセル</button>
@@ -459,7 +460,7 @@ footer .ftLink{color:#d6e6ec; display:inline-block; min-height:24px; line-height
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<footer>
+<footer id="ftr">
   <img class="hmLogo" src="assets/hm-works-logo.png" alt="H.M Works" onerror="this.style.display='none'">
   <div class="ftText">
     <div class="credit">作成: H.M（中学校 技術科教員）</div>
@@ -601,7 +602,8 @@ async function timeStretch(chs, sr, tempo, prog){
       const x = chs[c], out = outs[c];
       for(let k=0;k<rem;k++){
         const cont = x[Math.min(prevIn+stride+k, inLen-1)], end = x[Math.max(0, inLen-rem+k)];
-        const t = k<overlap ? k/overlap : 1;
+        const fl = Math.max(1, Math.min(overlap, rem));   // 残りが短くても重ねを最後まで終える
+        const t = k<fl ? (k+1)/fl : 1;
         out[o+k] = cont*(1-t) + end*t;
       }
     }
@@ -1057,13 +1059,21 @@ function toast(msg, ms){
 }
 
 // ── 進捗オーバーレイ ──
+let _focusBack = null;
 function showOverlay(label){
   $('progLabel').textContent = label;
   $('progInner').style.width = '0%';
   $('overlay').classList.add('on');
   cancelFlag = false; busy = true;
+  _focusBack = document.activeElement;
+  for(const id of ['hdr','dropzone','editor','ftr']) $(id).inert = true;  // 処理中はTab・Enterで後ろを押せないように
+  $('overlayBox').focus();  // Spaceで再生のつもりがキャンセルにならないよう、ボタンでなく枠に置く
 }
-function hideOverlay(){ $('overlay').classList.remove('on'); busy = false; }
+function hideOverlay(){
+  $('overlay').classList.remove('on'); busy = false;
+  for(const id of ['hdr','dropzone','editor','ftr']) $(id).inert = false;
+  if(_focusBack && _focusBack.focus && document.contains(_focusBack)) _focusBack.focus();  // 押したボタンにフォーカスを戻す
+}
 $('cancelBtn').onclick = ()=> cancelFlag = true;
 let _lastYield = 0;
 function mkProg(base, span, label){
@@ -1080,7 +1090,7 @@ function mkProg(base, span, label){
   };
 }
 async function runOp(label, fn){
-  if(!doc) return;
+  if(!doc || busy) return;   // 処理中にもう1本走らせない
   stopPlayback();
   showOverlay(label);
   await new Promise(r=>setTimeout(r, 30)); // オーバーレイ描画待ち
@@ -1158,7 +1168,7 @@ function updateUiState(){
 
 // ── ファイル読み込み ──
 // 編集した音源(または録音したての音源)を捨てる前に確かめる
-function isDirty(){ return !!doc && (undoStack.length>0 || !!doc.recorded); }
+function isDirty(){ return !!doc && doc.chs !== doc.savedChs; }  // 読み込み時・全体を書き出した時の音と違えば未保存
 function confirmDiscard(what){
   if(!isDirty()) return true;
   return confirm('いま編集している「'+doc.name+'」は、まだ書き出していない変更があります。\n'+what+'と、いまの音源と「元に戻す」の記録は消えます。\n\n続けますか？(先に書き出す場合は「キャンセル」)');
@@ -1172,6 +1182,7 @@ async function loadArrayBuffer(ab, name, opts){
   for(let c=0;c<nCh;c++) chs.push(buf.getChannelData(c).slice());
   stopPlayback();
   doc = {chs, sr: buf.sampleRate, name: name||'audio', recorded: !!(opts&&opts.recorded)};
+  doc.savedChs = doc.recorded ? null : chs;   // 録音したては未保存あつかい
   undoStack = []; redoStack = []; sel = null; cursor = 0; silRegions = null; noiseProf = null;
   $('noiseState').textContent = '未学習(自動推定で除去します)';
   view = {start:0, dur: dur()};
@@ -1801,7 +1812,8 @@ function addStem(name, chs, sr){
   div.querySelector('.wv').onclick = ()=> downloadWav(chs, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,''));
   div.querySelector('.m3').onclick = ()=> downloadMp3(chs, sr, baseName()+'_'+name.replace(/[^\wぁ-んァ-ン一-龥()]+/g,''));
   div.querySelector('.op').onclick = ()=>{
-    if(!doc) return;
+    if(!doc || busy) return;
+    stopPlayback(); stopStem();
     pushUndo();
     doc.chs = chs.map(c=>c.slice());
     doc.sr = sr;
@@ -1837,6 +1849,7 @@ function downloadBlob(blob, filename){
 }
 function downloadWav(chs, sr, name){
   downloadBlob(new Blob([encodeWavBuffer(chs, sr)], {type:'audio/wav'}), name+'.wav');
+  if(doc && chs===doc.chs) doc.savedChs = chs;
   toast('💾 WAVを書き出しました');
 }
 let lamejsReady = null;
@@ -1888,6 +1901,7 @@ async function downloadMp3(chs, sr, name){
     const fin = enc.flush();
     if(fin.length) parts.push(new Uint8Array(fin));
     downloadBlob(new Blob(parts, {type:'audio/mpeg'}), name+'.mp3');
+    if(doc && chs===doc.chs) doc.savedChs = chs;
     toast('💾 MP3を書き出しました(192kbps)');
   });
 }
@@ -1896,7 +1910,8 @@ $('expMp3Btn').onclick = ()=>{ if(doc) downloadMp3(doc.chs, doc.sr, baseName()+'
 
 // ── キーボード ──
 document.addEventListener('keydown', e=>{
-  if(!doc || busy) return;
+  if(busy){ if(e.target!==$('cancelBtn') && (e.code==='Space' || e.key==='Enter')) e.preventDefault(); return; }
+  if(!doc) return;
   const tag = (e.target.tagName||'').toLowerCase();
   const typ = (e.target.type||'').toLowerCase();
   if(tag==='select' || tag==='textarea' || (tag==='input' && typ!=='range' && typ!=='checkbox')) return;
