@@ -265,6 +265,7 @@ footer .ftLink{color:var(--brand-ink); display:inline-block; line-height:24px; p
 }
 @media (max-width:360px){ /* 320〜360pxの古い機種でもヘッダーを画面に収める */
   #redoBtn:disabled{display:none;}
+  #redoBtn{order:-1;} /* 現れても「元に戻す」が動かないよう、左側に出す */
   header:has(#redoBtn:disabled), header:has(#redoBtn:disabled) .grp{gap:var(--s2);}
   header .brand{display:none;}
   header, header .grp{gap:2px;}
@@ -1455,7 +1456,9 @@ $('recBtn').onclick = async ()=>{
     if(stream) stream.getTracks().forEach(t=>t.stop());
     if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')) toast('⚠ マイクを使えませんでした。ブラウザのアドレス欄の左にあるマイクの許可を確かめてください');
     else if(e && e.name==='NotFoundError') toast('⚠ マイクが見つかりませんでした。マイクがつながっているか確かめてください');
-    else toast('⚠ このブラウザでは録音を始められませんでした。Chrome か Edge の新しい版でためしてください'); }
+    else if(e && (e.name==='NotReadableError' || e.name==='AbortError')) toast('⚠ マイクを使えませんでした。ほかのアプリ（Zoom・Teams など）がマイクを使っていないか確かめてください');
+    else if(!navigator.mediaDevices || !window.MediaRecorder) toast('⚠ この開き方・ブラウザでは録音できません。https のページを Chrome か Edge で開いてください');
+    else toast('⚠ 録音を始められませんでした。ページを読み込み直してから、もう一度ためしてください'); }
 };
 
 // ── 波形描画 ──
@@ -2146,7 +2149,7 @@ const runAi = ()=> runOp('AI分離の準備をしています…', async ()=>{
     const m = String(e && e.message || e);
     if(!navigator.onLine || /fetch|network|Failed to load|import/i.test(m)) toast('⚠ AI分離の部品を取りに行けませんでした。ネットにつながっているか確かめて、もう一度押してください');
     else if(/memory|allocation|out of|RangeError|OrtRun|bad_alloc/i.test(m)) toast('⚠ メモリが足りませんでした。ほかのタブを閉じるか、曲を短く切ってからもう一度ためしてください');
-    else toast('⚠ AI分離に失敗しました（'+m.slice(0,80)+'）。ページを開き直してもう一度ためしてください');
+    else toast('⚠ AI分離に失敗しました。ページを開き直してもう一度ためしてください');
   }finally{
     $('cancelBtn').removeEventListener('click', onCancel);
   }
@@ -2233,9 +2236,10 @@ function downloadBlob(blob, filename){
   setTimeout(()=>URL.revokeObjectURL(a.href), 10000);
 }
 function downloadWav(chs, sr, name){
+  const low = exportLowered; exportLowered = false;
   downloadBlob(new Blob([encodeWavBuffer(chs, sr)], {type:'audio/wav'}), name+'.wav');
   if(doc && chs===doc.chs) doc.savedChs = chs;
-  toast('💾 WAVを書き出しました'+(exportLowered ? LOWERED : '')); exportLowered = false;
+  toast('💾 WAVを書き出しました'+(low ? LOWERED : ''));
 }
 let lamejsReady = null;
 function loadLame(){
@@ -2265,7 +2269,7 @@ function loadLame(){
 }
 let lastExportOk = false;
 async function downloadMp3(chs, sr, name){
-  const orig = chs; lastExportOk = false;
+  const orig = chs, low = exportLowered; lastExportOk = false; exportLowered = false;
   await runOp('MP3に変換しています…', async ()=>{
     await loadLame();
     const prog = mkProg();
@@ -2297,10 +2301,9 @@ async function downloadMp3(chs, sr, name){
     downloadBlob(new Blob(parts, {type:'audio/mpeg'}), name+'.mp3');
     if(doc && orig===doc.chs) doc.savedChs = orig;
     lastExportOk = true;
-    toast('💾 MP3を書き出しました（'+kbps+'kbps）'+(exportLowered ? LOWERED : '')); exportLowered = false;
+    toast('💾 MP3を書き出しました（'+kbps+'kbps）'+(low ? LOWERED : ''));
   });
 }
-// 最大をこえている所があれば、書き出す前に聞く。null＝やめる
 // 最大をこえている所があれば、書き出す前に聞く。戻り値: 書き出す音(下げたときは exportLowered=true)・null＝やめる
 let exportLowered = false;
 function chsForExport(chs){
