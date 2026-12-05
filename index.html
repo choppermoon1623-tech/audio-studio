@@ -346,7 +346,7 @@ footer .ftNote{font-size:11px; color:#7f96a0; line-height:1.45;}
       <button id="aiBtn" class="primary">🤖 AIで4パートに分離</button>
       <span id="aiState" class="note"></span>
     </div>
-    <p class="note" id="aiNote">💡 AIモデル(初回のみ数十MBをダウンロード)で本格的に4パートへ分離します。ネット接続が必要で、曲の長さによって数分かかります。<br>🎸 バンド練習用に「ドラムだけ消す」「ベースだけ聞く」などは、分離後に下の分離結果から必要なパートだけ書き出してください。</p>
+    <p class="note" id="aiNote">💡 AIモデル(約170MB。このページを開くたびに最初の1回ダウンロードします)で本格的に4パートへ分離します。ネット接続が必要です(学校の回線やスマホの通信量に注意)。曲の長さによって数分かかります。<br>🎸 バンド練習用に「ドラムだけ消す」「ベースだけ聞く」などは、分離後に下の分離結果から必要なパートだけ書き出してください。</p>
   </div>
 
   <div id="stemsSec" style="display:none">
@@ -477,10 +477,10 @@ async function timeStretch(chs, sr, tempo, prog){
     return best;
   }
 
-  let it = 0;
-  for(let o=0; o+stride<=outLen; o+=stride, it++){
+  let it = 0, o = 0;
+  for(; o+stride<=outLen; o+=stride, it++){
     const nominal = Math.round(o*tempo);
-    if(nominal+seq >= inLen) break;
+    if(!have && nominal+seq >= inLen) break;  // 2回目以降は末尾で位置を止めて続ける(音程を保ったまま埋める)
     const inOfs = have ? bestOffset(nominal) : Math.min(nominal, inLen-seq-1);
     for(let c=0;c<chs.length;c++){
       const x = chs[c], out = outs[c];
@@ -498,6 +498,29 @@ async function timeStretch(chs, sr, tempo, prog){
     for(let k=0;k<overlap;k++) tmpl[k] = mono[inOfs+stride+k];
     prevIn = inOfs; have = true;
     if((it&15)===0) await prog(o/outLen);
+  }
+  // 残り(stride未満)は入力の最後の部分を置き、直前の続きから短く重ねてつなぐ(無音の穴を作らない)
+  const rem = outLen - o;
+  if(rem > 0 && have){
+    for(let c=0;c<chs.length;c++){
+      const x = chs[c], out = outs[c];
+      for(let k=0;k<rem;k++){
+        const cont = x[Math.min(prevIn+stride+k, inLen-1)], end = x[Math.max(0, inLen-rem+k)];
+        const t = k<overlap ? k/overlap : 1;
+        out[o+k] = cont*(1-t) + end*t;
+      }
+    }
+  } else if(rem > 0){
+    // 範囲が短すぎてWSOLAが動かない(約0.08秒未満)ときは、全体をそのまま伸縮する
+    const srcLen = inLen, step = rem > 1 ? (srcLen-1)/(rem-1) : 0, s0 = 0;
+    for(let c=0;c<chs.length;c++){
+      const x = chs[c], out = outs[c];
+      for(let k=0;k<rem;k++){
+        const p = s0 + k*step, i0 = Math.floor(p), t = p-i0;
+        const i1 = Math.min(i0+1, inLen-1);
+        out[o+k] = x[i0]*(1-t) + x[i1]*t;
+      }
+    }
   }
   return outs;
 }
@@ -911,6 +934,8 @@ let stemPlay = null;       // {src, id}
 let playBufCache = null;
 let waveCache = null;      // オフスクリーン波形
 let cancelFlag = false;
+let busy = false;           // 処理中(オーバーレイ表示中)はキー・ドロップ・取り消しを止める
+let rafId = 0;             // 再生中の描画ループ(常に1本)
 let recState = null;
 let aiProcessor = null;
 
@@ -932,9 +957,9 @@ function showOverlay(label){
   $('progLabel').textContent = label;
   $('progInner').style.width = '0%';
   $('overlay').classList.add('on');
-  cancelFlag = false;
+  cancelFlag = false; busy = true;
 }
-function hideOverlay(){ $('overlay').classList.remove('on'); }
+function hideOverlay(){ $('overlay').classList.remove('on'); busy = false; }
 $('cancelBtn').onclick = ()=> cancelFlag = true;
 let _lastYield = 0;
 function mkProg(base, span, label){
@@ -966,19 +991,24 @@ async function runOp(label, fn){
 }
 
 // ── Undo/Redo(opは新配列を作るので参照保存でOK) ──
+function snapshot(){ return {chs: doc.chs, sr: doc.sr, sel, cursor}; }
+function restore(s){ doc.chs = s.chs; doc.sr = s.sr; sel = s.sel; cursor = s.cursor; }
 function pushUndo(){
-  undoStack.push({chs: doc.chs, sel, cursor});
+  undoStack.push(snapshot());
   redoStack = [];
   // メモリガード: 合計~600MBまで
-  let bytes = 0;
+  let bytes = 0, dropped = 0;
   for(let i=undoStack.length-1;i>=0;i--) for(const x of undoStack[i].chs) bytes += x.byteLength;
   while(bytes > 600*1024*1024 && undoStack.length > 2){
     const drop = undoStack.shift();
     for(const x of drop.chs) bytes -= x.byteLength;
+    dropped++;
   }
+  if(dropped) setTimeout(()=>toast('⚠️ 音源が長いため、古い「元に戻す」の記録を'+dropped+'件消しました。いまより前の状態が必要なら、先にWAVで書き出してください', 7000), 400);
   updateUiState();
 }
 function commit(newChs, opts){
+  stopPlayback();
   pushUndo();
   doc.chs = newChs;
   afterDocChange(opts);
@@ -995,18 +1025,18 @@ function afterDocChange(opts){
 }
 $('undoBtn').onclick = ()=>{
   if(!undoStack.length) return;
+  if(busy) return;
   stopPlayback();
-  redoStack.push({chs: doc.chs, sel, cursor});
-  const s = undoStack.pop();
-  doc.chs = s.chs; sel = s.sel; cursor = s.cursor;
+  redoStack.push(snapshot());
+  restore(undoStack.pop());
   afterDocChange(); toast('元に戻しました');
 };
 $('redoBtn').onclick = ()=>{
   if(!redoStack.length) return;
+  if(busy) return;
   stopPlayback();
-  undoStack.push({chs: doc.chs, sel, cursor});
-  const s = redoStack.pop();
-  doc.chs = s.chs; sel = s.sel; cursor = s.cursor;
+  undoStack.push(snapshot());
+  restore(redoStack.pop());
   afterDocChange(); toast('やり直しました');
 };
 
@@ -1023,14 +1053,21 @@ function updateUiState(){
 }
 
 // ── ファイル読み込み ──
-async function loadArrayBuffer(ab, name){
+// 編集した音源(または録音したての音源)を捨てる前に確かめる
+function isDirty(){ return !!doc && (undoStack.length>0 || !!doc.recorded); }
+function confirmDiscard(what){
+  if(!isDirty()) return true;
+  return confirm('いま編集している「'+doc.name+'」は、まだ書き出していない変更があります。\n'+what+'と、いまの音源と「元に戻す」の記録は消えます。\n\n続けますか？(先に書き出す場合は「キャンセル」)');
+}
+async function loadArrayBuffer(ab, name, opts){
   let buf;
   try{ buf = await audioCtx.decodeAudioData(ab); }
   catch(e){ toast('⚠️ このファイルは読み込めませんでした(対応形式: MP3/WAV/M4A/OGGなど)'); return; }
   const nCh = Math.min(2, buf.numberOfChannels);
   const chs = [];
   for(let c=0;c<nCh;c++) chs.push(buf.getChannelData(c).slice());
-  doc = {chs, sr: buf.sampleRate, name: name||'audio'};
+  stopPlayback();
+  doc = {chs, sr: buf.sampleRate, name: name||'audio', recorded: !!(opts&&opts.recorded)};
   undoStack = []; redoStack = []; sel = null; cursor = 0; silRegions = null; noiseProf = null;
   $('noiseState').textContent = '未学習(自動推定で除去します)';
   view = {start:0, dur: dur()};
@@ -1043,17 +1080,19 @@ async function loadArrayBuffer(ab, name){
   toast('読み込みました: ' + doc.name + '(' + fmtTime(dur()) + ')');
 }
 async function loadFile(file){
-  if(!file) return;
+  if(!file || busy) return;
+  if(!confirmDiscard('「'+file.name+'」を開く')) return;
   const ab = await file.arrayBuffer();
   await loadArrayBuffer(ab, file.name);
 }
 $('openBtn').onclick = ()=> $('fileInput').click();
 $('dropBig').onclick = ()=> $('fileInput').click();
 $('fileInput').onchange = e => { loadFile(e.target.files[0]); e.target.value=''; };
-document.addEventListener('dragover', e=>{ e.preventDefault(); $('dropBig').classList.add('drag'); });
+document.addEventListener('dragover', e=>{ e.preventDefault(); if(!busy) $('dropBig').classList.add('drag'); });
 document.addEventListener('dragleave', ()=> $('dropBig').classList.remove('drag'));
 document.addEventListener('drop', e=>{
   e.preventDefault(); $('dropBig').classList.remove('drag');
+  if(busy) return;
   const f = e.dataTransfer.files && e.dataTransfer.files[0];
   if(f) loadFile(f);
 });
@@ -1064,6 +1103,8 @@ $('recBtn').onclick = async ()=>{
     recState.rec.stop();
     return;
   }
+  if(busy) return;
+  if(!confirmDiscard('録音を始める')) return;
   try{
     const stream = await navigator.mediaDevices.getUserMedia({audio:true});
     const rec = new MediaRecorder(stream);
@@ -1075,7 +1116,7 @@ $('recBtn').onclick = async ()=>{
       $('recBtn').textContent = '⏺ 録音';
       $('recBtn').style.color = '';
       const blob = new Blob(chunks, {type: rec.mimeType});
-      await loadArrayBuffer(await blob.arrayBuffer(), '録音 ' + new Date().toLocaleTimeString());
+      await loadArrayBuffer(await blob.arrayBuffer(), '録音 ' + new Date().toLocaleTimeString(), {recorded:true});
     };
     rec.start();
     recState = {rec};
@@ -1292,7 +1333,7 @@ function startPlayback(from){
     }
   };
   $('playBtn').textContent = '⏸';
-  rafLoop();
+  if(!rafId) rafId = requestAnimationFrame(rafLoop);
 }
 function stopPlayback(noUi){
   if(playState){
@@ -1306,6 +1347,7 @@ function stopPlayback(noUi){
 }
 function seekTo(t){ startPlayback(t); }
 function rafLoop(){
+  rafId = 0;
   if(!playState) return;
   drawAll();
   // 追従スクロール
@@ -1314,7 +1356,7 @@ function rafLoop(){
     view.start = clampN(t, 0, dur()-view.dur);
     syncScroll(); waveCache = null;
   }
-  requestAnimationFrame(rafLoop);
+  rafId = requestAnimationFrame(rafLoop);
 }
 $('playBtn').onclick = ()=>{
   if(playState){ stopPlayback(); }
@@ -1517,27 +1559,47 @@ const AI_ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/ort
 const AI_LIB_URL = 'https://cdn.jsdelivr.net/npm/demucs-web@1.0.2/src/index.js';
 $('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async ()=>{
   if(dur() > 10*60){ toast('⚠️ 10分を超える音源はメモリ不足になりやすいため、分割してから実行してください'); return; }
-  const prog = mkProg();
+  const ac = new AbortController();
+  const onCancel = ()=> ac.abort();
+  $('cancelBtn').addEventListener('click', onCancel);
+  const checkCancel = ()=>{ if(cancelFlag) throw 'cancel'; };
   try{
     if(!aiProcessor){
       $('progLabel').textContent = 'AIライブラリを読み込んでいます…';
       const ortMod = await import(AI_ORT_URL);
       const ort = ortMod.env ? ortMod : ortMod.default;
       const lib = await import(AI_LIB_URL);
+      checkCancel();
       ort.env.wasm.numThreads = navigator.hardwareConcurrency || 4;
       const proc = new lib.DemucsProcessor({
         ort,
-        onDownloadProgress: (l,t)=>{
-          $('progLabel').textContent = 'AIモデルをダウンロード中… '+(l/1048576).toFixed(0)+'MB / '+(t/1048576).toFixed(0)+'MB(初回のみ)';
-          $('progInner').style.width = (l/t*40).toFixed(1)+'%';
-          $('aiState').textContent = 'モデル取得中 '+((l/t*100)|0)+'%';
-        },
         onProgress: ({progress})=>{
+          checkCancel(); // 分離の区切りごとに中断を受け付ける
           $('progLabel').textContent = 'AIが分離しています… '+(progress*100).toFixed(0)+'%(曲の長さにより数分かかります)';
           $('progInner').style.width = (40+progress*60).toFixed(1)+'%';
         },
       });
-      await proc.loadModel(lib.CONSTANTS.DEFAULT_MODEL_URL);
+      // モデルは自前で取得する(キャンセルで通信を止められるように)
+      const res = await fetch(lib.CONSTANTS.DEFAULT_MODEL_URL, {signal: ac.signal});
+      if(!res.ok) throw new Error('モデルを取得できませんでした(HTTP '+res.status+')');
+      const total = +res.headers.get('Content-Length') || 0;
+      const reader = res.body.getReader();
+      const parts = []; let loaded = 0;
+      for(;;){
+        const {done, value} = await reader.read();
+        if(done) break;
+        parts.push(value); loaded += value.length;
+        const f = total ? loaded/total : 0;
+        $('progLabel').textContent = 'AIモデルをダウンロード中… '+(loaded/1048576).toFixed(0)+'MB'+(total?' / '+(total/1048576).toFixed(0)+'MB':'');
+        $('progInner').style.width = (f*40).toFixed(1)+'%';
+        $('aiState').textContent = 'モデル取得中 '+((f*100)|0)+'%';
+      }
+      const model = new Uint8Array(loaded);
+      { let ofs = 0; for(const v of parts){ model.set(v, ofs); ofs += v.length; } }
+      parts.length = 0;
+      $('progLabel').textContent = 'AIモデルを準備しています…(しばらく止まって見えることがあります)';
+      await proc.loadModel(model.buffer);
+      checkCancel();
       aiProcessor = proc;
     }
     $('aiState').textContent = '分離中…';
@@ -1554,10 +1616,12 @@ $('aiBtn').onclick = ()=> runOp('AI分離の準備をしています…', async 
     $('aiState').textContent = '✅ 完了';
     toast('🤖 AI分離が完了しました!下の「分離結果」からどうぞ');
   }catch(e){
-    console.error(e);
     $('aiState').textContent = '';
-    if(e==='cancel') throw e;
+    if(e==='cancel' || (e && e.name==='AbortError')) throw 'cancel';
+    console.error(e);
     toast('⚠️ AI分離に失敗しました。ネット接続を確認してください('+ (e && e.message || e) +')');
+  }finally{
+    $('cancelBtn').removeEventListener('click', onCancel);
   }
 });
 
@@ -1699,16 +1763,18 @@ $('expMp3Btn').onclick = ()=>{ if(doc) downloadMp3(doc.chs, doc.sr, baseName()+'
 
 // ── キーボード ──
 document.addEventListener('keydown', e=>{
-  if(!doc) return;
+  if(!doc || busy) return;
   const tag = (e.target.tagName||'').toLowerCase();
-  if(tag==='input' || tag==='select' || tag==='textarea') return;
+  const typ = (e.target.type||'').toLowerCase();
+  if(tag==='select' || tag==='textarea' || (tag==='input' && typ!=='range' && typ!=='checkbox')) return;
+  if(tag==='input' && (e.key.startsWith('Arrow') || (typ==='checkbox' && e.code==='Space'))) return; // スライダーの矢印・チェックのSpaceはそのまま
   if(e.code==='Space'){ e.preventDefault(); $('playBtn').onclick(); }
   else if(e.key==='Delete' || e.key==='Backspace'){ if(sel){ e.preventDefault(); $('delBtn').onclick(); } }
   else if((e.ctrlKey||e.metaKey) && e.key==='z' && !e.shiftKey){ e.preventDefault(); $('undoBtn').onclick(); }
   else if((e.ctrlKey||e.metaKey) && (e.key==='y' || (e.key==='z'&&e.shiftKey))){ e.preventDefault(); $('redoBtn').onclick(); }
 });
 window.addEventListener('beforeunload', e=>{
-  if(doc && undoStack.length){ e.preventDefault(); e.returnValue = ''; }
+  if(isDirty()){ e.preventDefault(); e.returnValue = ''; }
 });
 </script>
 </body>
